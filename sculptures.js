@@ -73,7 +73,7 @@ const Sculptures = () => {
     return done();
   }
   function bridge(length = 1.9, width = 0.85) { // little arched bridge: cream deck, pale green bamboo rails with crossed struts
-    const { sweep, done, add } = carve(rough()), green = '#a7b777', half = length / 2, y = (x, h) => 0.02 + h * (1 - (x / half) ** 2);
+    const { sweep, done, add } = carve(rough()), green = '#a3b96a', half = length / 2, y = (x, h) => 0.02 + h * (1 - (x / half) ** 2);
     { const s = new THREE.Shape(); s.moveTo(-half, 0); for (let i = 0; i <= 14; i++) { const x = -half + (i / 14) * length; s.lineTo(x, y(x, 0.3) + 0.05); } s.lineTo(half, 0); for (let i = 14; i >= 0; i--) { const x = -half + (i / 14) * length; s.lineTo(x, Math.max(0, y(x, 0.3) - 0.06)); } add(new THREE.ExtrudeGeometry(s, { depth: width, bevelEnabled: false }).translate(0, 0, -width / 2), '#ded3b4'); }
     for (const z of [-width / 2, width / 2]) { const top = (x) => [x, y(x, 0.42) + 0.62, z], low = (x) => [x, y(x, 0.3) + 0.12, z], pole = (a, b, r = 0.028) => sweep([a, a.map((v, i) => (v + b[i]) / 2), b], [r, r, r], green, { seg: 2, sides: 8 }), X = [-half, -half / 3, half / 3, half]; sweep([-1, -0.6, -0.2, 0.2, 0.6, 1].map((k) => top(k * half)), [0.036, 0.036], green, { seg: 16, sides: 9 }); for (const x of X) pole([x, 0, z], top(x), 0.036); for (let i = 0; i < 3; i++) { pole(low(X[i]), top(X[i + 1])); pole(top(X[i]), low(X[i + 1])); } }
     return done();

@@ -95,10 +95,13 @@ const CAMPUS = {
     { kind: 'lawn', poly: [[4, -38], [15, -5], [20, -20], [30, -31], [35, -42], [28, -60], [4, -51]] },
     { kind: 'paver', poly: [[29, 31], [23, -31], [6, -28], [23, 33]] },
     { kind: 'concrete', poly: [[-62, -57], [-25, -60], [13, -73], [3, -124], [-77, -106]] }, // AIMS car park
-    { kind: 'concrete', poly: [[-238, 6], [-190, -8], [-197, -34], [-199.5, -62.5], [-219, -62.5], [-226, -65], [-233, -61], [-244, -57], [-242, -52]] }, // MLRIT parking
+    { kind: 'concrete', poly: [[-238, 6], [-190, -8], [-197, -34], [-199.5, -62.5], [-219, -62.5], [-226, -65], [-233, -61], [-244, -57], [-242, -52]], sunk: true }, // MLRIT parking, at the level of the drive
     { kind: 'concrete', poly: [[205, 0], [250, -3], [250, -24], [205, -19]] },
     { kind: 'zig', poly: [[-268, -203], [-183, -226], [-178, -238], [-133, -251], [-134, -254], [-192, -240], [-230, -233], [-272, -224], [-272, -213], [-291, -210], [-291, -205.5], [-270, -210.4]] },
+    { kind: 'zig', poly: [[-270, -223], [-272, -214], [-280, -247], [-303, -241.6], [-306, -242.6], [-275.5, -250.2], [-234, -260.8], [-232, -258], [-239.6, -258], [-275, -249]] }, // lane between the KC and MG blocks, and the strip behind them
     { kind: 'uni', poly: [[-240, -166], [-228, -158], [-219, -138], [-201, -140], ...rim(1.8), [-100, -160], [-94, -164], [-105, -206], [-108, -229], [-128, -220], [-180, -207], [-262, -183], [-262, -168]] },
+    { kind: 'lawn', poly: [[-126, -223], [-125.6, -221.5], [-145.9, -216], [-146.3, -217.5]] }, // grass strips between the MT Block and the road kerb
+    { kind: 'lawn', poly: [[-156.4, -214.8], [-156, -213.2], [-173.6, -208.5], [-174, -210]] },
     { kind: 'uni', poly: [[-135, -219], [-108, -226], [-114, -250], [-131, -252]] }, // yard at the east end of the MT Block
     { kind: 'turf', poly: [[-180, -31], [-135, -30], [-104, -45], [-96, -75], [-98.7, BOWL.north], [-198.3, BOWL.north], [-198.3, -90], [-195, -50]] },
     { kind: 'turf', dip: true, poly: [[-198.3, BOWL.north], [-98.7, BOWL.north], [-104.7, -149], [-198.3, -149]] }, // dip = drawn by the sunken part of scene.js, listed here for the map
@@ -111,10 +114,11 @@ const CAMPUS = {
     { kind: 'weave', poly: [[-242.3, -86], [-237.4, -87], [-237.7, -98], [-238.8, -111], [-244, -109], [-242.6, -98]] },
     { kind: 'lawn', poly: [fr(-10.2, 1), fr(-10.2, 9.1), fr(-27, 7), fr(-40.5, 5), fr(-40.5, 1)] }, // front gardens, from the wall right up to the kerb
     { kind: 'lawn', poly: [fr(10.2, 1), fr(10.5, 8), fr(13.8, 15.6), [-234, -175.2], [-245, -172.3], [-256, -173.8], fr(40.5, 1)] },
-    { kind: 'lawn', poly: [jc(jM - 23, -3), jc(jM - 12.6, -3), jc(jM - 12.6, -21), jc(jM - 25, -18)] },
-    { kind: 'lawn', poly: [jc(jM + 12.6, -3), jc(jM + 21, -3), jc(jM + 19, -19), jc(jM + 12.6, -21)] },
+    { kind: 'lawn', poly: [jc(jM - 23, -3), jc(jM - 11.2, -3), jc(jM - 17, -12), jc(jM - 18.5, -20), jc(jM - 25, -18)] },
+    { kind: 'lawn', poly: [jc(jM + 11.2, -3), jc(jM + 21, -3), jc(jM + 19, -19), jc(jM + 17, -12)] },
     { kind: 'lawn', poly: [[-254, -161], [-236, -160], [-234, -168], [-254, -171]] },
-    { kind: 'yard', poly: [jc(jM - 11, -14), jc(jM - 0.95, -14), jc(jM - 0.95, -2.6), jc(jM + 0.95, -2.6), jc(jM + 0.95, -14), jc(jM + 11, -14), jc(jM + 11, -23), jc(jM - 11, -23)] }, // floor of the open auditorium and the walk through its middle
+    { kind: 'lawn', poly: [jc(jM - 19, -11), jc(jM - 18, -24.5), jc(jM, -28.8), jc(jM + 17, -29), jc(jM + 18, -11)] },
+    { kind: 'slab', poly: [jc(jM - 17, -15.5), jc(jM - 16, -17.8), jc(jM - 14.2, -20.2), jc(jM - 10.5, -22.6), jc(jM - 4, -24.4), jc(jM + 4, -25), jc(jM + 10, -24.6), jc(jM + 15, -21.8), jc(jM + 16.2, -17)] }, // stage floor of the open auditorium, level with the lawn. The strip between it and the seats is almost a metre lower: see AU in scene.js
     { kind: 'asphalt', poly: [[-225, -150], [-217.5, -150], [-213.5, -161.5], fr(-8.5, 28.5), fr(-12.6, 20), fr(-12.8, 14), fr(-10.2, 9.2), fr(-10.2, 0.2), fr(10.2, 0.2), fr(10.5, 8), fr(13.8, 15.6), [-231.5, -173.4], [-229.5, -165]] }, // forecourt round the fountain
     { kind: 'footpath', poly: [[-225, -64], [-223.2, -63.5], [-216.9, -87.5], [-216.9, -112], [-218.6, -112], [-218.6, -88]] }, // red walk east of the drive
     { kind: 'uni', poly: [tl(-1, -3.6), tl(tl.L + 1.6, -3.6), tl(tl.L + 1.6, -10.6), tl(-1, -10.6)] }, // TEALS lane, wall to kerb
@@ -170,11 +174,31 @@ const CAMPUS = {
   // Street furniture seen in the college's 360 photos.
   // Polished black granite: L benches, square rings round a tree, blue-tiled lily pools. [kind, east, north, degrees]
   seats: [['L', -158, -197.4, -15], ['L', -164.6, -195.4, 165], ['ring', -174, -192.4, -15], ['ring', -188.5, -186.6, -18], ['L', -146, -200.8, -15], ['L', -139.6, -198.6, 165], ['ring', -152, -187.4, -12],
-    ['pool', -207.4, -149.6, 20], ['L', -206.4, -158.6, -10], ['pair', -200.5, -164.2, 24], ['pair', -197.6, -172.4, 20], ['L', -209.4, -141, 170], ['ring', -213.5, -67.6, -12], ['ring', -205.5, -67.8, -12], ['block', -107, -171.5, 72], ['block', -103.6, -178.5, 72], ['block', -248.2, -104, -9], ['block', -257.5, -92.2, -12]],
+    ['pool', -207.4, -149.6, 20], ['L', -206.4, -158.6, -10], ['pair', -200.5, -164.2, 24], ['pair', -197.6, -172.4, 20], ['L', -209.4, -141, 170], ['ring', -213.5, -67.6, -12], ['ring', -205.5, -67.8, -12], ['block', -107, -171.5, 72], ['block', -103.6, -178.5, 72], ['block', -248.2, -104, -9], ['block', -257.5, -92.2, -12],
+    ['L', -243.2, -218, 166], ['L', -249.5, -218.7, 346], ['L', -254.8, -215.1, 166], ['L', -261.2, -215.8, 346], ['L', -243.4, -71.4, 200, 0.5], ['block', -246, -76.2, 12, 0.5]], // KC Block court; raised ground beside the gate. Fifth number = height of the ground there
   cart: [-169.6, -197.6, -15], // steel snack cart by the library road
   stall: [10.6, -53.6, -20], // tea stall on Hospital Lane
-  boards: [[-226.6, -141, 60, 'Welcome to MLRIT', '#1f6fb5', '#2f5fa8'], [-226.4, -108, 40, '15 CENTRES OF EXCELLENCE', '#26262a'], [-217.6, -99, 0, 'UG / PG ADMISSIONS', '#e0662f'], [-134, -203.5, 160, 'Training & Placement', '#d4622a']], // [east, north, heading, text, colour, posts]
+  boards: [[-226.6, -141, 60, 'Welcome to MLRIT', '#1f6fb5', '#2f5fa8'], [-226.4, -108, 40, '15 CENTRES OF EXCELLENCE', '#26262a'], [-217.6, -99, 0, 'UG / PG ADMISSIONS', '#e0662f']], // [east, north, heading, text, colour, posts]
   bins: [[-227, -138.5], [-227, -111]],
+  direction: { at: [-222.6, -65.1, 268], blades: [ // blue board at the start of the drive: [block, second line, third line, arrow]
+    ['MAHATMA GANDHI BLOCK', 'DEPT. OF HUMANITIES & SCIENCES', 'BOYS HOSTEL', '←'], ['SAROJINI DEVI BLOCK', 'GIRLS HOSTEL', '', '→'], ['SRINIVASA RAMANUJAN BLOCK', 'ADMINISTRATIVE OFFICE', 'DEPT. OF COMPUTER SCIENCE & ENGINEERING, EXAM BRANCH', '→'],
+    ['ABDUL KALAM BLOCK', 'DEPT. OF AERONAUTICAL ENGINEERING', 'DEPT. OF MECHANICAL ENGINEERING', '→'], ['JAGADISH CHANDRA BOSE BLOCK', 'DEPT. OF ELECTRONICS & COMMUNICATION', 'ENGINEERING', '→'], ['MOTHER TERESA BLOCK', 'AUDITORIUM, LIBRARY INFORMATION CENTER', 'HOSTEL MESS', '→'],
+    ['SIR C.V. RAMAN BLOCK', 'CANTEEN, TRAINING & PLACEMENT CENTRE', '', '→'], ['VIKRAM SARABHAI BLOCK', 'SPORTS & INDOOR STADIUM', '', '→']] },
+  merit: [-222.5, -69, 268], // big placements board beside it
+  panels: [ // name boards on posts: at [east, north, heading], size [wide, high], y = middle, first line is the largest
+    { at: [-231.4, -168.2, 186], size: [1.5, 1], y: 1.9, bg: '#1f3f7d', fg: '#f4f4f1', lines: ['ABDUL KALAM BLOCK', 'DEPT. OF AERONAUTICAL ENGG.', 'DEPT. OF MECHANICAL ENGG.'] },
+    { at: [-144.6, -216.9, 164], size: [1.5, 1.2], y: 1.75, bg: '#1c4c93', fg: '#f4f4f1', lines: ['MOTHER TERESA', 'BLOCK', 'AUDITORIUM', 'LIBRARY INFORMATION CENTER', 'HOSTEL MESS'] },
+    { at: [-238.4, -164.6, 152], size: [1.9, 3], y: 2.5, bg: '#f3f3f0', fg: '#2a2d33', lines: ['MLR INSTITUTE OF TECHNOLOGY', 'OFFICE OF CHAIRMAN, SECRETARY & PRINCIPAL', 'RESEARCH AND DEVELOPMENT', 'ADMINISTRATIVE OFFICE', 'COMPUTER CENTRE', 'IT SEMINAR HALL', 'LIBRARY & INFORMATION CENTRE', 'HOD - ECE', 'ECE LABS', 'HOD - AERONAUTICAL', 'HOD - IT', 'IT LABS', 'HOD - EEE', 'HOD - MECHANICAL', 'MECHANICAL LABS', 'EXAMINATION BRANCH', 'CSE DEPARTMENT', 'MBA DEPARTMENT'] },
+  ],
+  terrace: { // earth raised behind a black granite wall between the main gate and the garden walk, with steps up; a taller bed along the drive. From the student video at 0:18.
+    poly: [[-247, -61.9], [-236.8, -64.3], [-237.4, -76], [-247.5, -79.5], [-250.2, -72]], h: 0.5, steps: { edge: 1, at: 4.6, wide: 3, count: 4, tread: 0.36 },
+    tier: { poly: [[-247, -61.9], [-239.6, -63.64], [-240.4, -67.4], [-248.2, -65.7]], h: 1.1 } },
+  boom: [-231.2, -72.4], // raised road barrier at the start of the drive
+  umbrellas: [[-113.2, -208, 20], [-109.2, -207.5, 14], [-115.6, -210.8, 20], [-111.6, -211.7, 14], [-107.6, -180.3, 16], [-106.6, -175.2, 10], [-151.8, -198.5, -15], [-142.4, -193.6, 15]], // red canteen umbrellas
+  kiosks: [ // food stalls: left end of the counter, heading of the counter
+    { type: 'juice', at: [-141.5, -203.2, -70] }, { type: 'coffee', at: [-148.2, -196.6, 15] }, { type: 'container', at: [-97.3, -179.5, -107] },
+  ],
+  roller: [-117, -157, 200], // pitch roller on the red earth
   love: [-242.8, -93.25, 81.2], // I love MLRIT: middle of the letters, and the way they face
   limit: [-217.6, -112.5], // 20 km/h sign
   chain: [[-216.6, -70], [-216.7, -88], [-216.6, -113], [-213, -124]], // chain-link fence between the red footpath and the courts
@@ -187,6 +211,7 @@ const CAMPUS = {
   track: { center: [197, 100], halfWidth: 35, halfLength: 75, lane: 8 },
   fountain: { at: fr(0.3, 18.7), r: 6.5 }, // the porch reaches almost to its edge
   bowl: { ...BOWL, rim },
+  joints: [[-265.5, -57, 3, 10.5], [-264.5, -162.2, 1.5, 7], [...fr(0, 5), 12, 16.5], [-121, -217.6, 2.5, 8]], // where the sunken roads rise to the ground beside them: [east, north, level within, down again at]
   gates: [ // at -> to = the clear opening, north side first
     { at: [-254, -53.6], to: [-252.7, -59.7], style: 'mlr' },
     { at: [-55, -29.5], to: [-57, -36], style: 'aims' },
@@ -222,37 +247,38 @@ const CAMPUS = {
     { name: 'the AIMS portal', w: 0, kind: 'none', pts: [[-40.5, -118], aims(aM, 0), aims(aM, 25)] },
     { name: 'the car park', w: 0, kind: 'none', pts: [[20, -88], [5, -92], [-25, -93], [-40.5, -118]] },
     { name: 'the car park', w: 0, kind: 'none', pts: [[-25, -93], [-71, -76]] },
-    { name: 'the tree walk', w: 2.6, kind: 'uni', pts: [[-47, -36.5], [-53, -43], [-62, -46], [-71, -76], [-79, -109], [-93, -162], [-103, -192], [-111, -216], [-116, -219]] },
-    { name: 'the stadium entrance', w: 0, kind: 'none', pts: [[-103, -192], [-97.3, -190.5]] },
-    { name: 'the canteen yard', w: 0, kind: 'none', pts: [[-103, -192], [-109, -205], [-111, -216]] },
-    { name: 'the gate forecourt', w: 9, kind: 'concrete', pts: [[-264.4, -57], [-253.4, -56.7]] },
+    { name: 'the tree walk', w: 2.6, kind: 'uni', pts: [[-47, -36.5], [-53, -43], [-62, -46], [-71, -76], [-79, -109], [-93, -162], [-100.2, -181], [-100.2, -190], [-104.5, -203], [-111, -216], [-116, -219]] },
+    { name: 'the stadium entrance', w: 0, kind: 'none', pts: [[-100.2, -190], [-97.3, -190.5]] },
+    { name: 'the gate forecourt', w: 9, kind: 'concrete', sunk: true, pts: [[-264.4, -57], [-253.4, -56.7]] },
     { name: 'the MLRIT drive', w: 6, kind: 'asphalt', kerb: true, pts: [[-253.4, -56.7], [-246, -58], [-229, -62], [-222, -88], [-222, -105], [-221, -150], [-217.8, -166], fr(10.2, 18.7), fr(8.2, 9.8)] },
-    { name: 'the fountain circle', w: 4, kind: 'asphalt', kerb: true, pts: [[-217.8, -166], fr(-9.6, 19.5), fr(-9.6, 11.6)] },
-    { name: 'the porch', w: 0, kind: 'none', pts: [fr(8.2, 9.8), fr(0, 5.8), fr(-9.6, 11.6)] }, // cars pass under it
-    { name: 'the MLRIT front road', w: 4.6, kind: 'asphalt', kerb: true, pts: [fr(-9.6, 11.6), fr(-27, 9.4), [-180, -201], [-150, -209], [-136, -214.3], [-129, -216.5], [-121, -217.6]] },
+    { name: 'the fountain circle', w: 4, kind: 'asphalt', kerb: true, pts: [[-217.8, -166], fr(-9.6, 19.5), fr(-9.9, 12.4)] },
+    { name: 'the porch', w: 0, kind: 'none', pts: [fr(8.2, 9.8), fr(0, 5.8), fr(-9.9, 12.4)] }, // cars pass under it
+    { name: 'the MLRIT front road', w: 6.6, kind: 'asphalt', kerb: true, pts: [fr(-9.9, 12.4), fr(-27, 10.4), [-180, -200.6], [-169.1, -206.2], [-150.4, -211.3], [-136.3, -215.1], [-129, -216.9], [-121, -217.6]] },
     { name: 'the main block lobby', w: 0, kind: 'none', pts: [fr(0, 5.8), main(mM, 0), main(mM, 1.6), main(mM, 3.9)] },
     { name: 'the main block corridor', w: 0, kind: 'none', pts: [main(mM, 1.6), main(-2.8, 1.6)] },
     { name: 'the main block corridor', w: 0, kind: 'none', pts: [main(mM, 1.6), main(mM + 22.9, 1.6)] },
-    { name: 'the covered passage', w: 2.2, kind: 'concrete', pts: [[-180, -201], main(-2.8, 1.6), main(-2.8, 11), main(0.2, 13.6), [-190, -229.5]] },
-    { name: 'the hostel street', w: 4.4, kind: 'zig', pts: [[-271, -212.4], [-262, -214.6], [-250, -217.8], [-230, -222.4], [-208, -227.3], [-190, -229.5], [-183.5, -238], [-160, -244], [-137.5, -249.7], [-131, -250.2], [-126.4, -235], [-123.9, -226], [-121, -217.6]] },
+    { name: 'the covered passage', w: 2.2, kind: 'concrete', pts: [[-180, -200.6], main(-2.8, 1.6), main(-2.8, 11), main(0.2, 13.6), [-190, -229.5]] },
+    { name: 'the hostel street', w: 4.4, kind: 'zig', pts: [[-271, -212.4], [-262.2, -219.8], [-251, -222.5], [-240, -224.6], [-230, -222.4], [-208, -227.3], [-190, -229.5], [-183.5, -238], [-160, -244], [-137.5, -249.7], [-131, -250.2], [-126.4, -235], [-123.9, -226], [-121, -217.6]] },
     { name: 'the stadium back lane', w: 4, kind: 'concrete', pts: [[-116, -219], [-105.4, -219.4], [-73.4, -228.8], [-41, -238.4], [-38, -243]] },
-    { name: 'the garden path', w: 2.5, kind: 'slab', pts: [[-221, -150], [-234, -148]] },
-    { name: 'the open auditorium walk', w: 0, kind: 'none', pts: [jc(jM, -21.3), jc(jM, -18), jc(jM, -1), jc(jM, 4)] },
-    { name: 'the garden walk', w: 2.2, kind: 'weave', pts: [[-229, -62], [-234, -76], [-239.6, -90], [-239.6, -110], [-232, -124], [-231.5, -138], jc(jM, -21.3), [-234, -148], [-241, -157.5], [-245, -170]] },
-    { name: 'the AK Block road', w: 3.6, kind: 'asphalt', pts: [fr(10.2, 18.7), [-232, -173], [-245, -170], [-252, -166.3], [-259, -163.5], [-264.5, -162.2]] },
+    { name: 'the garden path', w: 2.5, kind: 'slab', pts: [[-221, -150], jc(jM + 13, -24.8)] },
+    { name: 'the open auditorium walk', w: 0, kind: 'none', pts: [jc(jM, -26.3), jc(jM, -21.5)] },
+    ...[-1, 1].map((g) => ({ name: 'the auditorium steps', w: 0, kind: 'none', pts: [jc(jM + g * 13, g < 0 ? -24 : -24.8), jc(jM + g * 11.33, -20.9), jc(jM + g * 9, -18.55), jc(jM + g * 5.5, -16.4), jc(jM, -16.4)] })), // down the small steps at either end of the sunken strip
+    { name: 'the hall ramp', w: 0, kind: 'none', pts: [jc(jM, -16.4), jc(jM, -1), jc(jM, 4)] },
+    { name: 'the garden walk', w: 2.2, kind: 'weave', pts: [[-229, -62], [-234, -76], [-239.6, -90], [-239.6, -110], [-232, -124], jc(jM - 13, -24), jc(jM, -26.3), jc(jM + 13, -24.8), [-241, -157.5], [-245, -170]] },
+    { name: 'the AK Block road', w: 3.6, kind: 'asphalt', sunk: true, pts: [fr(10.2, 18.7), [-232, -173], [-245, -170], [-252, -166.3], [-259, -163.5], [-264.5, -162.2]] },
     { name: 'the AK Block path', w: 2.5, kind: 'path', pts: [[-245, -170], [-259, -172]] },
     { name: 'the parking area', w: 0, kind: 'none', pts: [[-229, -62], [-214, -35]] },
-    { name: 'the cricket ground path', w: 0, kind: 'none', pts: [[-229, -62], [-208, -60], [-197, -62]] },
+    { name: 'the cricket ground path', w: 0, kind: 'none', pts: [[-229, -62], [-212, -54.6], [-200, -55], [-197, -62]] },
     { name: 'the basketball court path', w: 2, kind: 'path', pts: [[-222, -88], [-218, -88]] },
     { name: 'the volleyball path', w: 0, kind: 'none', pts: [fr(-9.6, 19.5), fr(-14.5, 21), [-203, -169.5], [-194, -165.6]] },
-    { name: 'the seat garden', w: 0, kind: 'none', pts: [[-194, -165.6], [-180, -179.5], [-163, -187], [-150, -209]] },
+    { name: 'the seat garden', w: 0, kind: 'none', pts: [[-194, -165.6], [-180, -179.5], [-163, -187], [-150.4, -211.3]] },
     { name: 'the entrance', w: 0, kind: 'none', pts: [[-271, -212.4], [-283.5, -209.6], [-284, -211.8]] },
-    { name: 'the entrance', w: 0, kind: 'none', pts: [[-250, -217.8], [-251.5, -227.5]] },
+    { name: 'the entrance', w: 0, kind: 'none', pts: [[-251, -222.5], [-251.9, -226.2]] },
     { name: 'the entrance', w: 0, kind: 'none', pts: [[-208, -227.3], [-208.7, -230.3]] },
     { name: 'the entrance', w: 0, kind: 'none', pts: [[-160, -244], [-160.5, -247]] },
     { name: 'the entrance', w: 0, kind: 'none', pts: [[-131, -250.2], [-116, -255.5]] },
-    { name: 'the entrance', w: 0, kind: 'none', pts: [[-150, -209], [-151.5, -215.3]] },
-    { name: 'the entrance', w: 0, kind: 'none', pts: [[-129, -216.5], [-129.2, -214]] },
+    { name: 'the entrance', w: 0, kind: 'none', pts: [[-150.4, -211.3], [-151.5, -215.3]] },
+    { name: 'the entrance', w: 0, kind: 'none', pts: [[-136.3, -215.1], [-135.9, -211], [-133.7, -209.2]] },
     { name: 'the entrance', w: 0, kind: 'none', pts: [[-126.4, -235], [-124, -235.4]] },
     { name: 'the TEALS porch', w: 0, kind: 'none', pts: [tl(TM, -6.4), tl(TM, -1.6)] },
   ],
@@ -268,25 +294,25 @@ const CAMPUS = {
     { id: 'transport', cat: 'Arundathi', name: 'Bus Yard Shed', at: [16, 114], view: [36, 105], info: 'Large sheet-roofed shed beside the bus yard.', confirm: 'The use of this shed is not stated publicly.' },
     { id: 'track', cat: 'Sports', name: 'Athletics Track', at: [152, 72], view: [152, 72], info: 'Running track with a grass infield.' },
     { id: 'bball2', cat: 'Sports', name: 'AIMS Basketball Court', at: [113, 40], view: [113, 40], info: 'Outdoor court beside East Road.' },
-    { id: 'stadium', cat: 'Sports', name: 'MLR Indoor Stadium', at: [-97.3, -190.5], view: [-108, -181], look: [-95, -186], rooms: [['stadium', 'Badminton hall']], info: 'Indoor stadium and table tennis complex with badminton courts and seating.' },
+    { id: 'stadium', cat: 'Sports', name: 'Indoor Stadium (Vikram Sarabhai Block)', at: [-97.3, -190.5], view: [-108, -181], look: [-95, -186], rooms: [['stadium', 'Badminton hall']], info: 'Vikram Sarabhai Block: sports block with the indoor stadium and table tennis complex, with badminton courts and seating.' },
     { id: 'cricket', cat: 'Sports', name: 'Cricket Ground', at: [-197, -62], view: [-197, -62], info: 'Main grass ground with floodlights.' },
     { id: 'bball1', cat: 'Sports', name: 'MLRIT Basketball Court', at: [-218, -88], view: [-222, -88], info: 'Outdoor court near the MLRIT gate.' },
     { id: 'volley', cat: 'Sports', name: 'Volleyball Courts', at: [-194, -165.6], view: [-190, -170.5], look: [-165, -160], info: 'Three red-earth courts at the south end of the cricket ground, ringed by black granite steps where students sit and watch.' },
     { id: 'gate', cat: 'MLRIT', name: 'MLRIT Main Gate', at: [-253.4, -56.7], view: [-266.5, -58], look: [-253.4, -56.6], info: 'Blue gate with the curved steel crown, name wall and security room.' },
-    { id: 'mlrit', cat: 'MLRIT', name: 'MLRIT Main Building', short: 'SR Block (Srinivasa Ramanujan)', at: main(mM, 0), view: [-216.5, -156], look: [-222, -196], rooms: [['classroom', 'Digital classroom']], goes: [['lobby', 'Walk into the main block'], ['mainup', 'First floor']], info: 'Srinivasa Ramanujan Block, with the glass tower, fountain and Saraswati Devi statue in front. Its low rear part runs right back to the lane behind. Walk in through the porch: the lobby, both corridors, the offices and the first floor are all open.' },
+    { id: 'mlrit', cat: 'MLRIT', name: 'MLRIT Main Building', short: 'SR Block (Srinivasa Ramanujan)', at: main(mM, 0), view: [-216.5, -156], look: [-222, -196], rooms: [['classroom', 'Digital classroom']], goes: [['lobby', 'Walk into the main block'], ['mainup', 'First floor']], info: 'Srinivasa Ramanujan Block: administrative office, Computer Science and Engineering and the exam branch, with the glass tower, fountain and Saraswati Devi statue in front. Its low rear part runs right back to the lane behind. Walk in through the porch: the lobby, both corridors, the offices and the first floor are all open.' },
     { id: 'lobby', cat: 'MLRIT', name: 'Main Block Lobby', at: main(mM, 3.9), view: main(mM, 1), look: main(mM, 9), info: 'Entrance hall of the main building: admissions help desks, the granite staircase, and corridors to the R&D Cell on one side and the Principal\'s chamber, conference room and Administrative Office on the other. Take the stairs to the first floor.' },
     { id: 'mainup', cat: 'MLRIT', name: 'Main Block First Floor', at: main(mM, 3.9), view: main(mM + 4.6, 1.3), look: main(mM - 12, 3.2), floor: 3.52, info: 'Up the granite staircase: the hall behind the glass tower, the classroom corridor, two computer labs, and the open balcony that joins the main block to the library.' },
-    { id: 'openaudi', cat: 'MLRIT', name: 'Open Auditorium', at: jc(jM, -18), view: jc(jM + 1.5, -27), look: jc(jM, 0), info: 'Open-air auditorium in front of the JC Block: six white-edged steps of seating in a wide C round a paved stage floor, with a walk through the middle to the entrance hall. You can climb the steps.' },
-    { id: 'jc', cat: 'MLRIT', name: 'JC Block', short: 'Jagadish Chandra Bose Block', at: jc(jM, 4), view: jc(jM, -9), look: jc(jM, 5), info: 'Jagadish Chandra Bose Block, behind the open auditorium. Its two-storey entrance hall is open to walk into.' },
-    { id: 'ak', cat: 'MLRIT', name: 'AK Block', at: [-259, -172], view: [-238, -170], info: 'Academic block that joins the west end of the main building. An open passage under its upper floors links it to the JC Block.', confirm: 'The college video captions it only as "AK Block"; the full name is not shown.' },
-    { id: 'library', cat: 'MLRIT', name: 'MT Block: Library and Auditorium', at: [-151.5, -215.3], view: [-160, -194], look: [-150, -216], rooms: [['library', 'Library entrance'], ['auditorium', 'Auditorium']], info: 'Mother Teresa Block: Marri Bal Reddy Library, the MLR Auditorium and the Centre for Innovation and Entrepreneurship.' },
-    { id: 'cvraman', cat: 'MLRIT', name: 'C.V. Raman (T&P) Block', at: [-129.2, -214], view: [-113, -221], look: [-122, -206], info: 'Training and Placement Cell, in the round brown building. Two sloping bridges join its upper floors to the MT Block.' },
-    { id: 'canteen', cat: 'MLRIT', name: 'Canteen', at: [-109, -205], view: [-107, -212], rooms: [['cafeteria', 'Cafeteria']], info: 'Open-air canteen seating between C.V. Raman Block and the stadium.' },
+    { id: 'openaudi', cat: 'MLRIT', name: 'Open Auditorium', at: jc(jM, -21.5), view: jc(jM + 1.5, -24), look: jc(jM, 0), info: 'Open-air auditorium in front of the JC Block: nine white steps in a wide C, starting on a wide brick floor about a metre below the stage and the lawn. Small steps at both ends lead down to it, a brick ramp through the middle climbs to the hall terrace, and dark granite seats face the building on the far side. You can climb the steps.' },
+    { id: 'jc', cat: 'MLRIT', name: 'JC Block', short: 'Jagadish Chandra Bose Block', at: jc(jM, 4), view: jc(jM, -20.4), look: jc(jM, 5), info: 'Jagadish Chandra Bose Block: Electronics and Communication Engineering, behind the open auditorium. Its two-storey entrance hall is open to walk into.' },
+    { id: 'ak', cat: 'MLRIT', name: 'AK Block', short: 'Abdul Kalam Block', at: [-259, -172], view: [-238, -170], info: 'Abdul Kalam Block: Aeronautical and Mechanical Engineering. It joins the west end of the main building. An open passage under its upper floors links it to the JC Block.' },
+    { id: 'library', cat: 'MLRIT', name: 'MT Block: Library and Auditorium', at: [-151.5, -215.3], view: [-160, -194], look: [-150, -216], rooms: [['library', 'Library entrance'], ['auditorium', 'Auditorium']], info: 'Mother Teresa Block: the hostel mess, the Marri Balreddy Library, the MLR Auditorium and the Centre for Innovation and Entrepreneurship.' },
+    { id: 'cvraman', cat: 'MLRIT', name: 'C.V. Raman (T&P) Block', at: [-133.7, -209.2], view: [-137.8, -214], look: [-133.6, -205.5], info: 'Canteen on the ground floor, Training and Placement Centre upstairs. The wide dark steps under the "Training & Placements" sign lead up to it. Two sloping bridges join its upper floors to the MT Block.' },
+    { id: 'canteen', cat: 'MLRIT', name: 'Canteen', at: [-107, -208], view: [-104.6, -208.6], look: [-113, -203], rooms: [['cafeteria', 'Cafeteria']], info: 'Glass-fronted canteen on the ground floor of the C.V. Raman Block, with round tables under white tents and red umbrellas between it and the stadium. More food stalls stand on the other side, by the library road.' },
     { id: 'teals', cat: 'MLRIT', name: 'TEALS Block', at: tl(TM, -1.6), view: tl(51, -8.2), look: tl(24, -1), info: 'Pale yellow block with yellow piers on a shaded lane behind the Indoor Stadium. A railed porch bridges the lane at its middle bay, where the entrance is.' },
-    { id: 'mg', cat: 'MLRIT', name: 'MG Block', short: 'Mahatma Gandhi Block', at: [-284, -211.8], view: [-268.5, -211.6], look: [-280, -216], info: 'Six-storey teaching block at the west end of the lane behind the main building.' },
-    { id: 'kc', cat: 'MLRIT', name: 'KC Block', short: 'Kalpana Chawla Block', at: [-251.5, -227.5], view: [-268.8, -210.9], look: [-259, -226.5], info: 'First-year block: Department of Science and Humanities.' },
+    { id: 'mg', cat: 'MLRIT', name: 'MG Block', short: 'Mahatma Gandhi Block', at: [-284, -211.8], view: [-268.5, -211.6], look: [-280, -216], info: 'Humanities and Sciences, with a boys hostel. Six storeys at the west end of the lane behind the main building.' },
+    { id: 'kc', cat: 'MLRIT', name: 'KC Block', short: 'Kalpana Chawla Block', at: [-251.9, -226.2], view: [-268.8, -210.9], look: [-259, -226.5], info: 'Teaching block with a row of black granite seats in the paved court in front of it.', confirm: 'The "Department of Computer Science and Engineering" entrance is copied from a student video that does not name its building; this is the best match.' },
     { id: 'parking1', cat: 'MLRIT', name: 'MLRIT Parking', at: [-214, -35], view: [-222, -50], info: 'Vehicle parking beside the cricket ground.' },
-    { id: 'girlshostel', cat: 'Hostels', name: 'Marri Laxman Reddy Girls Hostel', at: [-160.5, -247], view: [-183.5, -238], look: [-160, -247], info: "Girls' hostel on the hostel street." },
+    { id: 'girlshostel', cat: 'Hostels', name: 'Marri Laxman Reddy Girls Hostel', at: [-160.5, -247], view: [-183.5, -238], look: [-160, -247], info: "Sarojini Devi Block: girls' hostel on the hostel street." },
     { id: 'mlrhostel', cat: 'Hostels', name: 'MLRIT Hostel', at: [-208.7, -230.3], view: [-231, -222.6], look: [-203, -234], info: 'Hostel behind the main building. Google Maps currently lists it as temporarily closed.' },
     { id: 'mess', cat: 'Hostels', name: 'MLRIT Mess', at: [-124, -235.4], view: [-122.5, -221.5], look: [-121, -236], info: 'Dining hall for the hostels.' },
     { id: 'south5', cat: 'Hostels', name: 'Boys Hostel A Block', at: [-116, -255.5], view: [-137.5, -249.5], look: [-115, -258], info: 'Hostel at the east end of the hostel street, across the lane from the TEALS Block.' },
@@ -303,7 +329,7 @@ const CAMPUS = {
     { n: 85, poly: [[-98, -46], [-66, -52], [-78, -112], [-92, -164], [-103, -160], [-90, -100]], gold: true },
     { n: 60, poly: [[-203, -165], [-185, -169], [-135, -178], [-110, -166], [-118, -183], [-140, -200], [-196, -188]] },
     { n: 90, poly: [[-272, -58], [-300, -140], [-320, -200], [-296, -200], [-282, -156], [-266, -90], [-258, -62]] },
-    { n: 46, poly: [[-217, -102], [-200, -102], [-199, -145], [-204, -160], [-216, -152]] },
+    { n: 46, poly: [[-217, -102], [-200, -102], [-199, -145], [-204, -160], [-216, -152]], gold: true },
     { n: 9, poly: [[-221, -64], [-201, -63], [-201, -73], [-219, -73]] },
     { n: 12, poly: [[-213, -146], [-201, -150], [-196, -166], [-196, -180], [-207, -184], [-208, -170]] },
     { n: 22, poly: [[-242, -72], [-225.5, -68], [-226, -150], [-236, -118]] },
@@ -323,14 +349,15 @@ const CAMPUS = {
     [165, 88], [172, 84], [184, 90], [208, 86], [216, 84], [232, 84]],
   shrubs: [ // little trees in front of AIMS
     [-70, -115], [-64, -116.5], [-58, -118], [-52, -119.3], [-30, -124.5], [-24, -126], [-18, -127.3], [-12, -128.7]],
-  // Vehicles: [east, north, heading in degrees counter-clockwise from east]. Rows follow the satellite photos.
+  // Vehicles: [east, north, heading in degrees counter-clockwise from east, colour if known]. Rows follow the satellite photos.
   bougainvillea: [[-249.8, -30], [-247.6, -22], [-242.6, -2], [-153.4, -9.6], [-147.4, -11.6], [-115.4, -22.8], [-289.2, -178], [-284.4, -160], [-262, -74.6]],
   buses: [[97, -31, 78], [101.5, -31.3, 78], [109, -32.6, 80], [113.6, -33.4, 80], [121, -34.7, 82], [125.4, -35.4, 82], [135.5, -36.5, 84], [144.4, -38.5, 86], [148.6, -39, 84], [152.8, -39.7, 84], [157, -40.4, 84], [161.2, -41, 84], [165.6, -41.5, 82],
     [70, 0.6, -9], [70.6, 4.4, -9], [74, 8.6, -12], [87, 15.6, -8], [100, 5.8, -8], [100.6, 9.6, -8],
     [30, 128, 105], [34.4, 126.9, 105], [38.8, 125.8, 105], [43.2, 124.7, 105], [47.6, 123.6, 105], [52, 122.5, 105], [52, 160, 165], [70, 155, 165]],
   cars: [[-7, -68.6, 75], [-4, -69.4, 75], [-1.2, -70, 75], [4.4, -71.6, 75], [7.2, -72.3, 75], [10, -73, 75], [-60, -66, 165], [-60.7, -69, 165], [-61.4, -72, 165], [-21.6, -102.2, 75], [-18.8, -102.9, 75], [-16, -103.6, 75], [-10.4, -105.1, 75], [-7.6, -105.8, 75],
     [-48, -79.6, 75], [-45.2, -80.3, 75], [-39.6, -84.2, 75], [-22.4, -80, 75], [-16.8, -81.5, 75], [-14, -82.2, 75], [30.8, -20.6, 100], [45, 30.6, 170], [48.6, 8, 72],
-    [-194.4, -21, -21], [-195.5, -23.8, -21], [-196.6, -26.6, -21], [-198.8, -32.2, -21], [-199.9, -35, -21], [-202.1, -40.6, -21], [-203.2, -43.4, -21], [-204.3, -46.2, -21], [-205.4, -49, -21]],
+    [-194.4, -21, -21], [-195.5, -23.8, -21], [-196.6, -26.6, -21], [-198.8, -32.2, -21], [-199.9, -35, -21], [-202.1, -40.6, -21], [-203.2, -43.4, -21], [-204.3, -46.2, -21], [-205.4, -49, -21],
+    [-214.1, -59.4, 270, '#c4261d'], [-211.2, -59.6, 90, '#f3f3f1'], [-208.3, -59.5, 88, '#6d6f6c'], [-205.4, -59.4, 271, '#f3f3f1']],
   bikes: [...Array.from({ length: 26 }, (_, i) => [-235 - i * 0.08, 0 - i * 0.92 - (i > 12 ? 2.4 : 0), 8]), ...Array.from({ length: 9 }, (_, i) => [-3 + i * 0.95, -49.6 - i * 0.36, 72]), ...Array.from({ length: 8 }, (_, i) => [-26 + i * 0.95, -63.4 - i * 0.12, 80]), [-248, -53.6, 20], [-247.6, -52.6, 20]],
   autos: [[-262.5, -65, 78], [-73, -20.6, 28], [-56.6, 30, 74], [-243.6, 6, 74]],
   ambulance: [[24.5, 18.5, 74]],

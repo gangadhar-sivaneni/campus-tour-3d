@@ -147,8 +147,12 @@ const Look = (renderer, lite) => {
     brick: [1.6, () => blocks(7, 20, () => pick(['#a04a33', '#a9553b', '#8f412d', '#b2614a']), '#c0b3a2')],
   };
   const made = {};
-  const ground = (kind) => made[kind] ||= (() => { const [metres, draw] = GROUND[kind], t = texture(draw(), true); t.repeat.set(1 / metres, 1 / metres); return surface({ map: t }, { grain: kind === 'asphalt' ? 0.2 : 0.35, foot: false, close: true, road: kind === 'asphalt' }); })();
-  const fringe = (kind) => made[kind + '~'] ||= surface({ map: ground(kind).map, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }, { grain: 0.35, foot: false, close: true });
+  // The kerbed roads lie lower than the ground beside them. `sunk` = a picture of those roads (red = tarmac, green = concrete, blue = a hole for a lower floor); ordinary ground is cut away there, and the road surface is drawn only there.
+  const sunk = { map: { value: null }, box: { value: new THREE.Vector4(0, 0, 0, 0) } }, KEEP = { out: 'max(k.r, max(k.g, k.b)) > 0.5', road: 'k.r < 0.5', park: 'k.g < 0.5 || k.r > 0.5' };
+  const clip = (m, mode) => { const before = m.onBeforeCompile, key = m.customProgramCacheKey(); m.onBeforeCompile = (s) => { before(s); s.uniforms.sunkMap = sunk.map; s.uniforms.sunkBox = sunk.box; s.fragmentShader = s.fragmentShader.replace('void main() {', `uniform sampler2D sunkMap; uniform vec4 sunkBox;
+    void main() { { vec2 q = (vec2(vG.x, -vG.z) - sunkBox.xy) * sunkBox.zw; vec4 k = q.x > 0.0 && q.y > 0.0 && q.x < 1.0 && q.y < 1.0 ? texture2D(sunkMap, q) : vec4(0.0); if (${KEEP[mode]}) discard; }`); }; m.customProgramCacheKey = () => key + mode; return m; };
+  const ground = (kind, mode = 'out') => made[kind + mode] ||= (() => { const [metres, draw] = GROUND[kind], t = texture(draw(), true); t.repeat.set(1 / metres, 1 / metres); const m = surface({ map: t }, { grain: kind === 'asphalt' ? 0.2 : 0.35, foot: false, close: true, road: kind === 'asphalt' }); if (mode === 'free') return m; return clip(m, mode); })();
+  const fringe = (kind) => made[kind + '~'] ||= clip(surface({ map: ground(kind).map, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }, { grain: 0.35, foot: false, close: true }), 'out');
 
   // ---------- sky ----------
   function sky(forGlass) { // forGlass adds a tree line, which windows then reflect
@@ -282,5 +286,5 @@ const Look = (renderer, lite) => {
   }
 
   const leaves = () => new THREE.Mesh(crown(low, 26, 0.72), leaves.mat ||= foliage(leafMap));
-  return { leaves, rnd, canvas, texture, surface, indoor, adapt, ground, fringe, sky, forest, treeline, mix, clamp };
+  return { leaves, rnd, canvas, texture, surface, indoor, adapt, ground, sunk, fringe, sky, forest, treeline, mix, clamp };
 };
