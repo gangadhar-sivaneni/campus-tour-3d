@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AIMS Dundigal Campus Tour</title>
+<style>
+  :root { --ink:#1d2b36; --muted:#5b6a76; --line:#d9e0e5; --brand:#0f5272; --brand-soft:#e6f0f5; --paper:#fff; --note:#7a5200; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; overflow:hidden; font:15px/1.45 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif; color:var(--ink); background:#dfe9ef; }
+  button,input,select { font:inherit; color:inherit; }
+  button { cursor:pointer; }
+  :focus-visible { outline:3px solid #f0a92b; outline-offset:1px; }
+  #view { position:fixed; inset:0; width:100%; height:100%; touch-action:none; cursor:grab; }
+  #view:active { cursor:grabbing; }
+  #labels { position:fixed; inset:0; overflow:hidden; pointer-events:none; }
+  .label { position:absolute; left:0; top:0; padding:3px 9px; border:1px solid var(--line); border-radius:4px; background:rgba(255,255,255,.94); font-size:13px; font-weight:600; white-space:nowrap; pointer-events:auto; will-change:transform; }
+  .label:hover { border-color:var(--brand); color:var(--brand); }
+  .label.on { background:var(--brand); border-color:var(--brand); color:#fff; }
+
+  #panel { position:fixed; left:14px; top:14px; bottom:14px; width:316px; display:flex; flex-direction:column; background:var(--paper); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  #panel header { padding:14px 16px 12px; border-bottom:1px solid var(--line); display:flex; gap:10px; align-items:start; justify-content:space-between; }
+  h1 { font-size:18px; line-height:1.25; margin:0; }
+  h2 { font-size:17px; line-height:1.3; margin:0 0 6px; }
+  header p { margin:2px 0 0; color:var(--muted); font-size:13px; }
+  #fold { display:none; border:1px solid var(--line); background:#fff; border-radius:5px; padding:6px 12px; }
+  #body { overflow:auto; flex:1; min-height:0; }
+  .pad { padding:12px 16px; }
+  #q { width:100%; padding:9px 11px; border:1px solid #b9c5cd; border-radius:5px; background:#fff; }
+  .cat { margin:12px 16px 4px; font-size:13px; font-weight:600; color:var(--muted); }
+  .item { display:block; width:100%; text-align:left; padding:8px 16px; border:0; background:none; }
+  .item:hover { background:var(--brand-soft); }
+  #none { color:var(--muted); }
+  #detail { border-bottom:1px solid var(--line); }
+  #detail p { margin:0 0 10px; }
+  .confirm { padding:8px 10px; border-radius:5px; background:#fff5df; color:var(--note); font-size:13px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; }
+  .btn { padding:8px 13px; border-radius:5px; border:1px solid #b9c5cd; background:#fff; font-weight:600; }
+  .btn:hover { border-color:var(--brand); color:var(--brand); }
+  .btn.main { background:var(--brand); border-color:var(--brand); color:#fff; }
+  .btn.main:hover { background:#0b4059; color:#fff; }
+  label.f { display:block; font-size:13px; color:var(--muted); margin-bottom:10px; }
+  label.f select { display:block; width:100%; margin-top:3px; padding:8px; border:1px solid #b9c5cd; border-radius:5px; background:#fff; color:var(--ink); }
+  #total { font-weight:600; margin:12px 0 6px; }
+  #steps { margin:0; padding-left:22px; }
+  #steps li { padding:3px 0; }
+  #steps span { color:var(--muted); }
+  footer { padding:8px 16px; border-top:1px solid var(--line); font-size:12px; color:var(--muted); }
+  footer a { color:inherit; }
+
+  #modes { position:fixed; right:14px; top:14px; display:flex; border:1px solid var(--line); border-radius:6px; overflow:hidden; background:#fff; }
+  #modes button { border:0; background:none; padding:9px 15px; font-weight:600; }
+  #modes button[aria-pressed=true] { background:var(--brand); color:#fff; }
+  #map { position:fixed; right:14px; bottom:14px; width:230px; height:218px; border:1px solid var(--line); border-radius:8px; background:#fff; cursor:crosshair; }
+  #hint { position:fixed; left:344px; right:258px; bottom:16px; width:fit-content; margin:0 auto; background:rgba(255,255,255,.94); border:1px solid var(--line); border-radius:6px; padding:7px 13px; font-size:13px; text-align:center; }
+  #stick { display:none; position:fixed; left:20px; bottom:24px; width:116px; height:116px; border-radius:50%; background:rgba(255,255,255,.55); border:2px solid rgba(255,255,255,.95); touch-action:none; }
+  #stick i { position:absolute; left:33px; top:33px; width:46px; height:46px; border-radius:50%; background:var(--brand); }
+  #fail { position:fixed; inset:0; display:none; place-items:center; padding:24px; background:#fff; text-align:center; }
+  h3 { font-size:14px; margin:14px 0 7px; }
+  #roombar { display:none; position:fixed; right:14px; top:14px; align-items:center; gap:12px; padding:6px 6px 6px 14px; background:#fff; border:1px solid var(--line); border-radius:7px; font-weight:600; }
+  .indoors #roombar { display:flex; }
+  .indoors #labels, .indoors #map, .indoors #modes { display:none; }
+  #pano { width:min(1200px,94vw); height:min(820px,90vh); max-width:none; max-height:none; padding:0; border:1px solid var(--line); border-radius:8px; color:var(--ink); }
+  #pano[open] { display:flex; flex-direction:column; }
+  #pano::backdrop { background:rgba(20,34,44,.6); }
+  #pano header { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:9px 10px 9px 16px; }
+  #pano h2 { margin:0; }
+  #pano iframe { flex:1; width:100%; border:0; background:var(--brand-soft); }
+  #pano p { margin:0; padding:7px 16px; font-size:12px; color:var(--muted); }
+  [hidden] { display:none !important; }
+
+  @media (pointer:coarse) { body.walk #stick { display:block; } .item { padding-block:11px; } }
+  @media (max-width:1000px) { #hint { display:none; } }
+  @media (max-width:760px) {
+    #panel { left:8px; right:8px; top:8px; bottom:auto; width:auto; max-height:64vh; }
+    #panel header { padding:9px 12px; align-items:center; }
+    #panel.folded #body, #panel.folded footer { display:none; }
+    #fold { display:block; }
+    header p { display:none; }
+    h1 { font-size:16px; }
+    #roombar { left:8px; right:8px; top:66px; justify-content:space-between; }
+    #modes { top:auto; right:8px; bottom:150px; }
+    #map { right:8px; bottom:8px; width:142px; height:134px; }
+  }
+</style>
+</head>
+<body class="walk">
+<canvas id="view" tabindex="0" aria-label="3D campus. Use W A S D or arrow keys to walk and drag to look around."></canvas>
+<div id="labels"></div>
+
+<section id="panel" aria-label="Campus guide">
+  <header>
+    <div><h1>AIMS Dundigal Campus Tour</h1><p>Arundathi Hospital, AIMS and MLRIT</p></div>
+    <button id="fold" aria-expanded="true" aria-controls="body">Hide</button>
+  </header>
+  <div id="body">
+    <div id="detail" class="pad" hidden></div>
+    <div id="route" class="pad" hidden>
+      <h2>Walking route</h2>
+      <label class="f">From <select id="from"></select></label>
+      <label class="f">To <select id="to"></select></label>
+      <div class="row"><button class="btn main" id="follow">Walk this route</button><button class="btn" id="clear">Close route</button></div>
+      <p id="total" role="status"></p><ol id="steps"></ol>
+    </div>
+    <div id="browse">
+      <div class="pad" style="padding-bottom:0"><input id="q" type="search" placeholder="Search a building or place" aria-label="Search a building or place"></div>
+      <div id="list"></div>
+      <p id="none" class="pad" hidden>No place matches that. Try a shorter word, such as “hostel”.</p>
+    </div>
+  </div>
+  <footer>Outlines partly from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>. Not a survey.</footer>
+</section>
+
+<div id="modes" role="group" aria-label="View"><button data-mode="walk" aria-pressed="true">Walk</button><button data-mode="sky" aria-pressed="false">Aerial view</button></div>
+<canvas id="map" width="460" height="436" role="img" aria-label="Campus map. Click to jump to a spot."></canvas>
+<div id="hint"></div>
+<div id="roombar"><span id="room"></span><button class="btn main" id="out">Back outside</button></div>
+<dialog id="pano" aria-labelledby="panoTitle"><header><h2 id="panoTitle"></h2><button class="btn" id="panoClose">Close</button></header><iframe id="panoFrame" title="360 degree photo" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe><p>Official MLRIT 360° photo, shown by Google Maps. Needs an internet connection.</p></dialog>
+<div id="stick" aria-hidden="true"><i></i></div>
+<div id="fail"><p>This browser could not start 3D graphics. Turn on hardware acceleration, or open the page in a current version of Chrome, Edge, Firefox or Safari.</p></div>
+
+<script src="vendor/three.js"></script>
+<script src="campus-data.js"></script>
+<script src="route.js"></script>
+<script src="walk.js"></script>
+<script src="materials.js"></script>
+<script src="vehicles.js"></script>
+<script src="mainblock.js"></script>
+<script src="sculptures.js"></script>
+<script src="scene.js"></script>
+<script src="rooms.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

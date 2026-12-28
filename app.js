@@ -10,7 +10,7 @@
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1;
 
   // A "world" is whatever you are walking in: the campus, or one of the rooms.
-  const arena = (w) => { w.limits = w.solids.map((s) => { const x = s.map((p) => p[0]), y = s.map((p) => p[1]); return [Math.min(...x) - 1, Math.min(...y) - 1, Math.max(...x) + 1, Math.max(...y) + 1]; }); return w; };
+  const { arena } = Walk;
   const campus = arena({ ...buildScene(renderer, lite), bounds: CAMPUS.bounds }), { scene, ribbon, centre } = campus, rooms = {};
   let world = campus, back = null, awake = 60; // awake: frames still to draw although nothing moves
   const wake = () => { awake = Math.max(awake, 24); };
@@ -48,17 +48,7 @@
   pad.addEventListener('pointermove', (e) => { if (!pad.hasPointerCapture(e.pointerId)) return; const r = pad.getBoundingClientRect(); let x = (e.clientX - r.left - r.width / 2) / 45, y = -(e.clientY - r.top - r.height / 2) / 45; const l = Math.max(1, Math.hypot(x, y)); setStick(x / l, y / l); });
   for (const t of ['pointerup', 'pointercancel']) pad.addEventListener(t, () => setStick(0, 0));
 
-  // Push a point out of anything solid, so you slide along walls.
-  function pushOut(p) {
-    for (let pass = 0; pass < 3; pass++) for (let i = 0; i < world.solids.length; i++) {
-      const b = world.limits[i]; if (p[0] < b[0] || p[0] > b[2] || p[1] < b[1] || p[1] > b[3]) continue;
-      const s = world.solids[i]; if (s.band && (me.f < s.band[0] || me.f > s.band[1])) continue; let q = null, d = Infinity;
-      s.forEach((v, j) => { const c = closestOnSegment(p, v, s[(j + 1) % s.length]), k = dist(p, c); if (k < d) { d = k; q = c; } });
-      const isIn = inside(p, s); if (!isIn && d >= BODY) continue;
-      const l = d || 1, k = (isIn ? -1 : 1) / l; p = [q[0] + (p[0] - q[0]) * k * BODY, q[1] + (p[1] - q[1]) * k * BODY];
-    }
-    const [w, s, e, n] = world.bounds; return [Math.max(w, Math.min(e, p[0])), Math.max(s, Math.min(n, p[1]))];
-  }
+  const pushOut = (p) => Walk.pushOut(world, p, me.f, BODY);
   function step(side, ahead, metres) {
     const s = Math.sin(me.h), c = Math.cos(me.h), n = Math.ceil(metres / 0.3); // short steps: never jump through a wall
     for (let i = 0; i < n; i++) { me.p = pushOut([me.p[0] + ((s * ahead + c * side) * metres) / n, me.p[1] + ((c * ahead - s * side) * metres) / n]); me.f = world.heightAt(me.p, me.f); }

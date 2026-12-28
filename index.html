@@ -2,132 +2,106 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AIMS Dundigal Campus Tour</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="game-server" content=""><!-- empty = the server that sent this page. On another website put its address here, such as wss://example.com -->
+<title>MLRIT Campus Game</title>
 <style>
-  :root { --ink:#1d2b36; --muted:#5b6a76; --line:#d9e0e5; --brand:#0f5272; --brand-soft:#e6f0f5; --paper:#fff; --note:#7a5200; }
+  :root { --ink:#1d2b36; --muted:#52616d; --line:#d9e0e5; --brand:#0f5272; --brand-soft:#e6f0f5; --paper:#fff; --bad:#a3262c; }
   * { box-sizing:border-box; }
-  html,body { margin:0; height:100%; overflow:hidden; font:15px/1.45 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif; color:var(--ink); background:#dfe9ef; }
-  button,input,select { font:inherit; color:inherit; }
-  button { cursor:pointer; }
-  :focus-visible { outline:3px solid #f0a92b; outline-offset:1px; }
-  #view { position:fixed; inset:0; width:100%; height:100%; touch-action:none; cursor:grab; }
-  #view:active { cursor:grabbing; }
-  #labels { position:fixed; inset:0; overflow:hidden; pointer-events:none; }
-  .label { position:absolute; left:0; top:0; padding:3px 9px; border:1px solid var(--line); border-radius:4px; background:rgba(255,255,255,.94); font-size:13px; font-weight:600; white-space:nowrap; pointer-events:auto; will-change:transform; }
-  .label:hover { border-color:var(--brand); color:var(--brand); }
-  .label.on { background:var(--brand); border-color:var(--brand); color:#fff; }
-
-  #panel { position:fixed; left:14px; top:14px; bottom:14px; width:316px; display:flex; flex-direction:column; background:var(--paper); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
-  #panel header { padding:14px 16px 12px; border-bottom:1px solid var(--line); display:flex; gap:10px; align-items:start; justify-content:space-between; }
-  h1 { font-size:18px; line-height:1.25; margin:0; }
-  h2 { font-size:17px; line-height:1.3; margin:0 0 6px; }
-  header p { margin:2px 0 0; color:var(--muted); font-size:13px; }
-  #fold { display:none; border:1px solid var(--line); background:#fff; border-radius:5px; padding:6px 12px; }
-  #body { overflow:auto; flex:1; min-height:0; }
-  .pad { padding:12px 16px; }
-  #q { width:100%; padding:9px 11px; border:1px solid #b9c5cd; border-radius:5px; background:#fff; }
-  .cat { margin:12px 16px 4px; font-size:13px; font-weight:600; color:var(--muted); }
-  .item { display:block; width:100%; text-align:left; padding:8px 16px; border:0; background:none; }
-  .item:hover { background:var(--brand-soft); }
-  #none { color:var(--muted); }
-  #detail { border-bottom:1px solid var(--line); }
-  #detail p { margin:0 0 10px; }
-  .confirm { padding:8px 10px; border-radius:5px; background:#fff5df; color:var(--note); font-size:13px; }
-  .row { display:flex; gap:8px; flex-wrap:wrap; }
-  .btn { padding:8px 13px; border-radius:5px; border:1px solid #b9c5cd; background:#fff; font-weight:600; }
-  .btn:hover { border-color:var(--brand); color:var(--brand); }
-  .btn.main { background:var(--brand); border-color:var(--brand); color:#fff; }
-  .btn.main:hover { background:#0b4059; color:#fff; }
-  label.f { display:block; font-size:13px; color:var(--muted); margin-bottom:10px; }
-  label.f select { display:block; width:100%; margin-top:3px; padding:8px; border:1px solid #b9c5cd; border-radius:5px; background:#fff; color:var(--ink); }
-  #total { font-weight:600; margin:12px 0 6px; }
-  #steps { margin:0; padding-left:22px; }
-  #steps li { padding:3px 0; }
-  #steps span { color:var(--muted); }
-  footer { padding:8px 16px; border-top:1px solid var(--line); font-size:12px; color:var(--muted); }
-  footer a { color:inherit; }
-
-  #modes { position:fixed; right:14px; top:14px; display:flex; border:1px solid var(--line); border-radius:6px; overflow:hidden; background:#fff; }
-  #modes button { border:0; background:none; padding:9px 15px; font-weight:600; }
-  #modes button[aria-pressed=true] { background:var(--brand); color:#fff; }
-  #map { position:fixed; right:14px; bottom:14px; width:230px; height:218px; border:1px solid var(--line); border-radius:8px; background:#fff; cursor:crosshair; }
-  #hint { position:fixed; left:344px; right:258px; bottom:16px; width:fit-content; margin:0 auto; background:rgba(255,255,255,.94); border:1px solid var(--line); border-radius:6px; padding:7px 13px; font-size:13px; text-align:center; }
-  #stick { display:none; position:fixed; left:20px; bottom:24px; width:116px; height:116px; border-radius:50%; background:rgba(255,255,255,.55); border:2px solid rgba(255,255,255,.95); touch-action:none; }
-  #stick i { position:absolute; left:33px; top:33px; width:46px; height:46px; border-radius:50%; background:var(--brand); }
-  #fail { position:fixed; inset:0; display:none; place-items:center; padding:24px; background:#fff; text-align:center; }
-  h3 { font-size:14px; margin:14px 0 7px; }
-  #roombar { display:none; position:fixed; right:14px; top:14px; align-items:center; gap:12px; padding:6px 6px 6px 14px; background:#fff; border:1px solid var(--line); border-radius:7px; font-weight:600; }
-  .indoors #roombar { display:flex; }
-  .indoors #labels, .indoors #map, .indoors #modes { display:none; }
-  #pano { width:min(1200px,94vw); height:min(820px,90vh); max-width:none; max-height:none; padding:0; border:1px solid var(--line); border-radius:8px; color:var(--ink); }
-  #pano[open] { display:flex; flex-direction:column; }
-  #pano::backdrop { background:rgba(20,34,44,.6); }
-  #pano header { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:9px 10px 9px 16px; }
-  #pano h2 { margin:0; }
-  #pano iframe { flex:1; width:100%; border:0; background:var(--brand-soft); }
-  #pano p { margin:0; padding:7px 16px; font-size:12px; color:var(--muted); }
+  html,body { margin:0; height:100%; overflow:hidden; font:15px/1.45 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif; color:var(--ink); background:#dfe9ef; overscroll-behavior:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+  button,input,select { font:inherit; color:inherit; } button { cursor:pointer; touch-action:manipulation; }
+  :focus-visible { outline:3px solid #f0a92b; outline-offset:1px; } #view:focus-visible { outline:none; }
   [hidden] { display:none !important; }
+  #view { position:fixed; inset:0; width:100%; height:100%; touch-action:none; }
+  h1 { font-size:25px; line-height:1.2; margin:0 0 4px; } h2 { font-size:17px; margin:0; } h3 { font-size:15px; margin:0; }
+  .btn { min-height:42px; padding:8px 15px; border-radius:6px; border:1px solid #b9c5cd; background:#fff; font-weight:600; } .btn:hover { border-color:var(--brand); color:var(--brand); } .btn:disabled { opacity:.55; cursor:default; }
+  .btn.main { background:var(--brand); border-color:var(--brand); color:#fff; } .btn.main:hover { background:#0b4059; color:#fff; }
+  input[type=text],select { width:100%; min-height:42px; padding:8px 11px; border:1px solid #b9c5cd; border-radius:6px; background:#fff; user-select:text; -webkit-user-select:text; }
 
-  @media (pointer:coarse) { body.walk #stick { display:block; } .item { padding-block:11px; } }
-  @media (max-width:1000px) { #hint { display:none; } }
+  #start { position:fixed; left:max(28px,5vw); top:50%; transform:translateY(-50%); width:min(400px,calc(100vw - 24px)); max-height:calc(100vh - 24px); overflow:auto; padding:22px; background:var(--paper); border:1px solid var(--line); border-radius:10px; }
+  #start > form > p { margin:0 0 14px; color:var(--muted); } #start h2 { margin:0 0 10px; padding-top:12px; border-top:1px solid var(--line); } #start label.f { display:block; font-weight:600; font-size:13px; margin-bottom:12px; } #start label.f input,#start label.f select { margin-top:4px; font-weight:400; font-size:15px; }
+  #looks { display:grid; gap:8px; margin-bottom:12px; } fieldset { display:flex; flex-wrap:wrap; align-items:center; gap:5px 6px; border:0; padding:0; margin:0; min-width:0; } legend { float:left; width:62px; padding:0; font-size:13px; font-weight:600; } legend + * { margin-left:0; }
+  fieldset label { width:22px; height:22px; border-radius:50%; border:1px solid rgba(29,43,54,.35); cursor:pointer; } fieldset label:has(:checked) { box-shadow:0 0 0 2px #fff,0 0 0 4px var(--brand); } fieldset label:has(:focus-visible) { outline:3px solid #f0a92b; outline-offset:4px; } fieldset input { opacity:0; margin:0; width:100%; height:100%; cursor:pointer; }
+  #go { width:100%; min-height:48px; font-size:16px; } details { margin:12px 0 4px; border-top:1px solid var(--line); padding-top:12px; } summary { font-weight:600; cursor:pointer; } .row { display:flex; gap:8px; margin-top:10px; } .row > input { flex:1; min-width:0; text-transform:uppercase; }
+  #credit { margin:8px 0 0; font-size:12px; color:var(--muted); } #credit a { color:inherit; } #err { min-height:22px; margin:6px 0; color:var(--bad); font-weight:600; } .link { border:0; background:none; padding:6px 0; color:var(--brand); font-weight:600; text-decoration:underline; }
+
+  .hud { display:none; } .play .hud { display:flex; }
+  #top { position:fixed; left:12px; right:12px; top:max(12px,env(safe-area-inset-top)); justify-content:space-between; align-items:flex-start; gap:8px; pointer-events:none; } #top > * { pointer-events:auto; }
+  #bPeople { text-align:left; line-height:1.25; } #bPeople small { display:block; font-weight:400; color:var(--muted); } #top nav { display:flex; gap:8px; }
+  #score { position:fixed; left:50%; top:max(12px,env(safe-area-inset-top)); transform:translateX(-50%); max-width:min(560px,calc(100vw - 420px)); padding:8px 16px; background:rgba(255,255,255,.95); border:1px solid var(--line); border-radius:8px; text-align:center; font-variant-numeric:tabular-nums; } #score b { font-size:18px; } #score span { display:block; font-size:13px; color:var(--muted); } #score i { display:inline-block; width:12px; height:12px; border-radius:3px; margin:0 8px; } #score em { display:inline-block; font-style:normal; font-weight:700; font-size:18px; line-height:1; color:var(--brand); }
+  #note { position:fixed; left:50%; top:104px; transform:translateX(-50%); width:max-content; max-width:min(620px,calc(100vw - 24px)); padding:9px 17px; background:var(--ink); color:#fff; border-radius:8px; font-weight:600; text-align:center; pointer-events:none; }
+  #prompt { position:fixed; left:50%; bottom:max(30px,env(safe-area-inset-bottom)); transform:translateX(-50%); display:flex; align-items:center; gap:10px; min-height:46px; padding:8px 18px; border:1px solid var(--line); border-radius:8px; background:#fff; font-weight:600; } #prompt kbd { padding:1px 9px; border:1px solid #9fb0bb; border-bottom-width:3px; border-radius:5px; font:inherit; } .touch #prompt kbd { display:none; }
+  #power { position:fixed; left:50%; bottom:96px; width:min(300px,60vw); height:18px; margin-left:calc(min(300px,60vw) / -2); background:rgba(255,255,255,.92); border:1px solid var(--ink); border-radius:5px; overflow:hidden; } #power i { position:absolute; inset:0 auto 0 0; background:#3f9b5f; } #power b { position:absolute; inset:5px 0; background:var(--brand); transform-origin:left; }
+  #tags { position:fixed; inset:0; overflow:hidden; pointer-events:none; } .tag { position:absolute; left:0; top:0; padding:2px 8px; border-radius:5px; background:rgba(255,255,255,.88); font-size:12.5px; font-weight:600; white-space:nowrap; } .tag.said { max-width:230px; white-space:normal; width:max-content; font-size:14px; background:#fff; border:1px solid var(--brand); } .tag.it { background:var(--bad); color:#fff; }
+  .pop { position:fixed; z-index:5; right:12px; top:68px; width:min(390px,calc(100vw - 24px)); max-height:calc(100vh - 84px); overflow:auto; padding:16px; background:#fff; border:1px solid var(--line); border-radius:10px; } #crowd { right:auto; left:12px; } .pop h2 { margin-bottom:8px; }
+  #gameList > div { display:flex; gap:12px; align-items:center; justify-content:space-between; padding:11px 0; border-top:1px solid var(--line); } #gameList p { margin:2px 0 0; font-size:13px; color:var(--muted); } #gameList small { color:var(--brand); font-weight:600; } #gameList .btn { flex:none; }
+  #quick { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0; } .chip { min-height:36px; padding:5px 11px; border:1px solid #b9c5cd; border-radius:6px; background:#fff; } .chip:hover { border-color:var(--brand); color:var(--brand); } #log { max-height:150px; overflow:auto; font-size:14px; } #log p { margin:3px 0; overflow-wrap:anywhere; }
+  #names { margin:8px 0; padding:0; list-style:none; max-height:200px; overflow:auto; } #names li { padding:4px 0; border-top:1px solid var(--line); } #inviteCode { margin:0 0 8px; font-weight:600; }
+  #stick,#btns { display:none; position:fixed; touch-action:none; } .play.touch #stick { display:block; } .play.touch #btns { display:grid; } #stick { left:max(22px,env(safe-area-inset-left)); bottom:max(26px,env(safe-area-inset-bottom)); width:124px; height:124px; border-radius:50%; background:rgba(255,255,255,.5); border:2px solid rgba(255,255,255,.95); } #stick i { position:absolute; left:36px; top:36px; width:48px; height:48px; border-radius:50%; background:var(--brand); }
+  #btns { right:max(16px,env(safe-area-inset-right)); bottom:max(26px,env(safe-area-inset-bottom)); grid-template-columns:auto auto; gap:10px; justify-items:end; align-items:end; } #btns button { width:66px; height:66px; border-radius:50%; border:2px solid #fff; background:rgba(15,82,114,.86); color:#fff; font-weight:600; font-size:14px; line-height:1.15; touch-action:none; } #btns [aria-pressed=true] { background:#c77f0b; } #bAct { grid-column:1 / 3; width:84px !important; height:84px !important; background:rgba(163,38,44,.9) !important; }
+  #loading,#fail { position:fixed; inset:0; display:grid; place-items:center; background:#eef3f6; font-size:17px; padding:24px; text-align:center; } #fail { display:none; }
   @media (max-width:760px) {
-    #panel { left:8px; right:8px; top:8px; bottom:auto; width:auto; max-height:64vh; }
-    #panel header { padding:9px 12px; align-items:center; }
-    #panel.folded #body, #panel.folded footer { display:none; }
-    #fold { display:block; }
-    header p { display:none; }
-    h1 { font-size:16px; }
-    #roombar { left:8px; right:8px; top:66px; justify-content:space-between; }
-    #modes { top:auto; right:8px; bottom:150px; }
-    #map { right:8px; bottom:8px; width:142px; height:134px; }
+    #start { left:12px; right:12px; top:auto; bottom:12px; transform:none; width:auto; max-height:56vh; padding:16px; } h1 { font-size:20px; } #score { top:66px; max-width:calc(100vw - 24px); width:max-content; padding:6px 12px; } #score b { font-size:16px; } #note { top:138px; font-size:14px; } #prompt { bottom:168px; } #power { bottom:228px; } .btn { padding:8px 12px; }
   }
+  @media (max-height:480px) { #start { max-height:calc(100vh - 16px); } #note { top:70px; } #prompt { bottom:16px; } #power { bottom:70px; } }
 </style>
 </head>
-<body class="walk">
-<canvas id="view" tabindex="0" aria-label="3D campus. Use W A S D or arrow keys to walk and drag to look around."></canvas>
-<div id="labels"></div>
+<body>
+<canvas id="view" tabindex="0" aria-label="3D campus game"></canvas>
+<div id="tags"></div>
+<div id="loading">Building the campus…</div>
 
-<section id="panel" aria-label="Campus guide">
-  <header>
-    <div><h1>AIMS Dundigal Campus Tour</h1><p>Arundathi Hospital, AIMS and MLRIT</p></div>
-    <button id="fold" aria-expanded="true" aria-controls="body">Hide</button>
-  </header>
-  <div id="body">
-    <div id="detail" class="pad" hidden></div>
-    <div id="route" class="pad" hidden>
-      <h2>Walking route</h2>
-      <label class="f">From <select id="from"></select></label>
-      <label class="f">To <select id="to"></select></label>
-      <div class="row"><button class="btn main" id="follow">Walk this route</button><button class="btn" id="clear">Close route</button></div>
-      <p id="total" role="status"></p><ol id="steps"></ol>
-    </div>
-    <div id="browse">
-      <div class="pad" style="padding-bottom:0"><input id="q" type="search" placeholder="Search a building or place" aria-label="Search a building or place"></div>
-      <div id="list"></div>
-      <p id="none" class="pad" hidden>No place matches that. Try a shorter word, such as “hostel”.</p>
-    </div>
-  </div>
-  <footer>Outlines partly from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>. Not a survey.</footer>
+<section id="start" aria-label="Start">
+  <form id="startForm">
+    <h1>MLRIT Campus Game</h1>
+    <p>Walk, ride and play with everyone on campus.</p>
+    <label class="f">Your name <input id="name" type="text" maxlength="16" autocomplete="off" placeholder="Name other players will see"></label>
+    <button class="btn main" id="go">Join the public campus</button>
+    <details id="friends"><summary>Play with friends in a private room</summary>
+      <div class="row"><button type="button" class="btn" id="make">Create a private room</button></div>
+      <div class="row"><input id="code" type="text" maxlength="5" autocomplete="off" autocapitalize="characters" placeholder="Room code" aria-label="Room code"><button type="button" class="btn" id="joinCode">Join room</button></div>
+    </details>
+    <p id="err" role="alert"></p>
+    <h2>Your student</h2>
+    <div id="looks"></div>
+    <label class="f">Hair style <select id="style"><option value="0">Short</option><option value="1">Long</option></select></label>
+    <button type="button" class="link" id="solo">Practise alone, without internet</button>
+    <p id="credit">Outlines partly from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>. Not a survey.</p>
+  </form>
 </section>
 
-<div id="modes" role="group" aria-label="View"><button data-mode="walk" aria-pressed="true">Walk</button><button data-mode="sky" aria-pressed="false">Aerial view</button></div>
-<canvas id="map" width="460" height="436" role="img" aria-label="Campus map. Click to jump to a spot."></canvas>
-<div id="hint"></div>
-<div id="roombar"><span id="room"></span><button class="btn main" id="out">Back outside</button></div>
-<dialog id="pano" aria-labelledby="panoTitle"><header><h2 id="panoTitle"></h2><button class="btn" id="panoClose">Close</button></header><iframe id="panoFrame" title="360 degree photo" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe><p>Official MLRIT 360° photo, shown by Google Maps. Needs an internet connection.</p></dialog>
+<div id="top" class="hud">
+  <button class="btn" id="bPeople"><span id="where">Public campus</span><small id="count">1 player</small></button>
+  <nav aria-label="Menu"><button class="btn" id="bTalk">Talk</button><button class="btn main" id="bGames">Games</button></nav>
+</div>
+<div id="score" class="hud" role="status" hidden style="display:block"></div>
+<div id="note" role="status" hidden></div>
+<div id="power" hidden><i></i><b></b></div>
+<button id="prompt" hidden><kbd>E</kbd><span></span></button>
+
+<section id="games" class="pop" aria-label="Games" hidden><h2>Games</h2><div id="gameList"></div></section>
+<section id="talk" class="pop" aria-label="Talk" hidden><h2>Talk</h2><div id="log"></div><div id="quick"></div>
+  <form id="talkForm" class="row" style="margin:0 0 12px"><input id="msg" type="text" maxlength="120" autocomplete="off" placeholder="Message to the room" aria-label="Message to the room" style="text-transform:none"><button class="btn main">Send</button></form>
+  <div class="row"><button class="chip" data-emote="1">Wave</button><button class="chip" data-emote="2">Dance</button><button class="chip" data-emote="3">Clap</button></div></section>
+<section id="crowd" class="pop" aria-label="Players" hidden><h2>Players</h2><div id="invite"><p id="inviteCode"></p><button class="btn main" id="copy">Copy invite link</button></div><ul id="names"></ul><div class="row"><button class="btn" id="mute"></button><button class="btn" id="leave">Leave the game</button></div></section>
+
 <div id="stick" aria-hidden="true"><i></i></div>
+<div id="btns"><button id="bAct" hidden>Hit</button><button id="bRun" aria-pressed="false">Run</button><button id="bJump">Jump</button></div>
 <div id="fail"><p>This browser could not start 3D graphics. Turn on hardware acceleration, or open the page in a current version of Chrome, Edge, Firefox or Safari.</p></div>
 
 <script src="vendor/three.js"></script>
 <script src="campus-data.js"></script>
 <script src="route.js"></script>
+<script src="walk.js"></script>
 <script src="materials.js"></script>
 <script src="vehicles.js"></script>
 <script src="mainblock.js"></script>
 <script src="sculptures.js"></script>
 <script src="scene.js"></script>
 <script src="rooms.js"></script>
-<script src="app.js"></script>
+<script src="people.js"></script>
+<script src="room.js"></script>
+<script src="sports.js"></script>
+<script src="game.js"></script>
 </body>
 </html>

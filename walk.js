@@ -1,0 +1,18 @@
+// Solid things in a world (the campus, or one room), shared by the tour and the game.
+const Walk = (() => {
+  const { inside, closestOnSegment, dist } = Route;
+  const limit = (s) => { const x = s.map((p) => p[0]), y = s.map((p) => p[1]); return [Math.min(...x) - 1, Math.min(...y) - 1, Math.max(...x) + 1, Math.max(...y) + 1]; };
+  const arena = (w) => { w.limits = w.solids.map(limit); return w; };
+  // Push a round body (radius r, feet at height f) out of anything solid, so it slides along walls.
+  function pushOut(world, p, f, r) {
+    for (let pass = 0; pass < 3; pass++) for (let i = 0; i < world.solids.length; i++) {
+      const b = world.limits[i]; if (p[0] < b[0] - r || p[0] > b[2] + r || p[1] < b[1] - r || p[1] > b[3] + r) continue;
+      const s = world.solids[i]; if (s.band && (f < s.band[0] || f > s.band[1])) continue; let q = null, d = Infinity;
+      s.forEach((v, j) => { const c = closestOnSegment(p, v, s[(j + 1) % s.length]), k = dist(p, c); if (k < d) { d = k; q = c; } });
+      const isIn = inside(p, s); if (!isIn && d >= r) continue;
+      const l = d || 1, k = (isIn ? -1 : 1) / l; p = [q[0] + (p[0] - q[0]) * k * r, q[1] + (p[1] - q[1]) * k * r];
+    }
+    const [w, s, e, n] = world.bounds; return [Math.max(w, Math.min(e, p[0])), Math.max(s, Math.min(n, p[1]))];
+  }
+  return { arena, limit, pushOut };
+})();

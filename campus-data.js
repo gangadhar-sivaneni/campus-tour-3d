@@ -362,4 +362,10 @@ const CAMPUS = {
   autos: [[-262.5, -65, 78], [-73, -20.6, 28], [-56.6, 30, 74], [-243.6, 6, 74]],
   ambulance: [[24.5, 18.5, 74]],
 };
+// Every vehicle, once: [kind, east, north, degrees, colour]. Its place in this list is its number in the game, so the server and every player mean the same one.
+CAMPUS.fleet = [
+  ...[['hatch', [0, 2, 4]], ['mpv', [1, 5]], ['sedan', [3, 6]]].flatMap(([kind, at]) => CAMPUS.cars.filter((_, i) => at.includes(i % 7)).map((v) => [kind, ...v])),
+  ...[['bus', 'buses'], ['ambulance', 'ambulance'], ['auto', 'autos']].flatMap(([kind, k]) => CAMPUS[k].map((v) => [kind, ...v])),
+  ...['bike', 'scooter'].flatMap((kind, s) => CAMPUS.bikes.filter((_, i) => (i % 5 > 2) === !!s).map((v) => [kind, ...v])),
+];
 if (typeof module !== 'undefined') module.exports = CAMPUS;

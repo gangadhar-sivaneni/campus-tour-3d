@@ -1,0 +1,14 @@
+{
+  "name": "mlrit-campus-game",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "test": "node check.js && node check-game.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "ws": "^8.23.4"
+  }
+}

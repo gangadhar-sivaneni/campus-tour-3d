@@ -307,7 +307,7 @@ const Vehicles = ({ canvas, texture }) => {
     const under = set(new THREE.PlaneGeometry(len * 1.14, wide * 1.5).rotateX(-Math.PI / 2), blot); under.renderOrder = 1; // soft dark patch where the body keeps the light off the ground
     const [a, b] = [true, false].map((fine) => { const m = set(K.build(sheet, fine), sheet.mat); m.receiveShadow = true; m.castShadow = fine; m.frustumCulled = false; return m; });
     list.forEach(([e, n, r, col, lean = 0], i) => { under.setMatrixAt(i, M.makeRotationY(r).setPosition(e, 0.185, -n)); M.multiply(R.makeRotationX(lean)).setPosition(e, 0.15, -n); for (const m of [a, b]) { m.setMatrixAt(i, M); m.setColorAt(i, c.set(col)); } });
-    return { list, a, b, m: a.instanceMatrix.array.slice(), c: a.instanceColor.array.slice(), near: K.near };
+    return { list, a, b, under, m: a.instanceMatrix.array.slice(), c: a.instanceColor.array.slice(), near: K.near };
   }
   return { fleet, size: (k) => KINDS[k].size };
 };

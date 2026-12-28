@@ -481,7 +481,7 @@ function buildScene(renderer, lite) {
   for (const b of CAMPUS.buildings) {
     const st = STYLES[b.style], y0 = b.lift || 0, H = b.floors * b.fh + y0, foot = b.ground || [b.poly], open = y0 + b.fh * (b.gap?.floors || 1);
     if (b.tower) foot.forEach((p) => { p.band = [-9, 1.2]; }); // these only block the ground floor; upstairs has its own walls
-    solids.push(...foot);
+    solids.push(...foot); foot.forEach((p) => { p.tall = true; }); // tall = also stops the camera
     const wall = (poly, y0, y1) => { for (const [p, q] of edgesOf(poly)) quad(st.wall, [p[0], y0, -p[1]], [q[0], y0, -q[1]], [q[0], y1, -q[1]], [p[0], y1, -p[1]]); };
     if (b.ground) { foot.forEach((p) => wall(p, 0, open)); if (!b.tower) wall(b.poly, open, H); } else wall(b.poly, 0, H);
     if (b.tower) { const [p0, p1, p2, p3] = b.poly, e = b.ground[0][0], F = b.fh; for (const [p, q, y0, y1] of [[p0, p1, 2 * F, H], [p1, p2, F, H], [p2, p3, F, H], [p3, e, F, 2 * F], [p3, p0, 2 * F, H]]) quad(st.wall, [p[0], y0, -p[1]], [q[0], y0, -q[1]], [q[0], y1, -q[1]], [p[0], y1, -p[1]]); } // open where the first floor looks out
@@ -905,12 +905,12 @@ function buildScene(renderer, lite) {
   }
 
   // ---------- vehicles ----------
-  const motor = Vehicles(look), swaps = [];
-  const park = (kind, list, colours, lean = 0) => { const [l, w] = motor.size(kind); if (list.length) swaps.push(motor.fleet(scene, kind, list.map(([e, n, deg, tone], i) => { const r = (deg * Math.PI) / 180, c = Math.cos(r), q = Math.sin(r); solids.push([[-l / 2, -w / 2], [l / 2, -w / 2], [l / 2, w / 2], [-l / 2, w / 2]].map(([x, y]) => [e + x * c - y * q, n + x * q + y * c])); return [e, n, r, tone || colours[(i * 7 + ((i / 3) | 0)) % colours.length], lean]; }))); };
+  const motor = Vehicles(look), swaps = [], parked = []; // parked = one entry per CAMPUS.fleet, in the same order
+  const park = (kind, colours, lean = 0) => { const [l, w] = motor.size(kind), list = CAMPUS.fleet.filter((v) => v[0] === kind); if (list.length) swaps.push(motor.fleet(scene, kind, list.map(([, e, n, deg, tone], i) => { const r = (deg * Math.PI) / 180, c = Math.cos(r), q = Math.sin(r); solids.push([[-l / 2, -w / 2], [l / 2, -w / 2], [l / 2, w / 2], [-l / 2, w / 2]].map(([x, y]) => [e + x * c - y * q, n + x * q + y * c])); return [e, n, r, tone || colours[(i * 7 + ((i / 3) | 0)) % colours.length], lean]; }))); list.forEach((v, i) => { parked[CAMPUS.fleet.indexOf(v)] = { kind, set: swaps.at(-1), i, solid: solids.length - list.length + i }; }); };
   const carColours = ['#f3f3f1', '#b9bfc4', '#f3f3f1', '#23262b', '#8d1d22', '#6d7479', '#f3f3f1', '#28456f', '#8a7a68'];
-  for (const [kind, at] of [['hatch', [0, 2, 4]], ['mpv', [1, 5]], ['sedan', [3, 6]]]) park(kind, CAMPUS.cars.filter((_, i) => at.includes(i % 7)), carColours);
-  park('bus', CAMPUS.buses, ['#f0b01e']); park('ambulance', CAMPUS.ambulance, ['#f6f6f4']); park('auto', CAMPUS.autos, ['#eec02a']);
-  park('bike', CAMPUS.bikes.filter((_, i) => i % 5 < 3), ['#17181b', '#a11c21', '#1e3f86', '#17181b', '#3b3e42'], -0.13); park('scooter', CAMPUS.bikes.filter((_, i) => i % 5 > 2), ['#e9e9e6', '#7a8188', '#a11c21', '#2b4f8c', '#3b3e42'], -0.12);
+  for (const kind of ['hatch', 'mpv', 'sedan']) park(kind, carColours);
+  park('bus', ['#f0b01e']); park('ambulance', ['#f6f6f4']); park('auto', ['#eec02a']);
+  park('bike', ['#17181b', '#a11c21', '#1e3f86', '#17181b', '#3b3e42'], -0.13); park('scooter', ['#e9e9e6', '#7a8188', '#a11c21', '#2b4f8c', '#3b3e42'], -0.12);
 
   // ---------- planting ----------
   function blocked(p, pad, skipPaths) {
@@ -970,16 +970,24 @@ function buildScene(renderer, lite) {
     for (const [kind, l] of Object.entries(by)) { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(l.pos, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(l.uv, 2)); q.computeVertexNormals(); const o = new THREE.Mesh(q, groundMat(kind)); o.receiveShadow = true; scene.add(o); }
   }
   const rise = (p) => { let y = 0; for (const [e, n, r, h] of rises) { const t = ((p[0] - e) ** 2 + (p[1] - n) ** 2) / (r * r); if (t < 1) y = Math.max(y, h * (1 - t) ** 2); } return y; };
-  const heightAt = (p, f) => {
+  const built = (p, f) => { // floor of anything man-made under p, or null on open ground
     const y = main.heightAt(p, f); if (y !== null) return y;
     if (inside(p, stair)) return Math.min(1.5, (2.5 - dist(p, closestOnSegment(p, stair[0], stair[1]))) * 0.7);
     if (inside(p, deck)) return A.base;
     { const [u, d] = tpStair.local(p); if (u > 0.25 && u < 3.3 && d > -1.95 && d < 1.9) return Math.min(1.28, Math.ceil((1.9 - d) / 0.34) * 0.16); }
     const au = auditorium(p); if (au !== null) return au;
     if (inside(p, T.poly)) { const [u, d] = tW.local(p); return Math.abs(u - tS.at) < tS.wide / 2 && -d < tS.count * tS.tread ? (T.h * Math.ceil(Math.max(0.01, -d) / tS.tread)) / tS.count : T.h; }
-    if (!inside(p, porch)) return dip(p) + rise(p);
+    if (!inside(p, porch)) return null;
     const d = dist(p, closestOnSegment(p, porch[0], porch[1])); return d < 4 ? A.base : (A.base * (6.4 - d)) / 2.4;
   };
+  const heightAt = (p, f) => built(p, f) ?? dip(p) + rise(p);
+  const skin = (p, f) => { // paving drawn on top of the open ground, so that feet and tyres stand on what you see
+    const b = built(p, f); if (b !== null) return b === 0 && auditorium(p) === 0 ? 0.145 : 0; if (isSunk(p)) return bed(p) + 0.01; if (dip(p) < -0.02) return 0.06;
+    let y = 0; CAMPUS.ground.forEach((q, i) => { if (!q.dip && inside(p, q.poly)) y = 0.03 + i * 0.003; }); if (CAMPUS.courts.some((c) => inside(p, c.poly))) return 0.19; const { center: c, halfWidth: w, halfLength: l, lane } = CAMPUS.track; if (Math.hypot(p[0] - c[0], Math.max(0, Math.abs(p[1] - c[1]) - l + w)) < w + lane) return 0.18;
+    for (const r of CAMPUS.paths) if (r.kind !== 'none' && !sunkPaths.includes(r)) for (let i = 1; i < r.pts.length; i++) { const d = dist(p, closestOnSegment(p, r.pts[i - 1], r.pts[i])); y = Math.max(y, d < r.w / 2 ? layer[r.kind] : r.verge && d < (r.w + r.verge) / 2 ? 0.12 : 0); }
+    return y;
+  };
+  const indoors = (p, f) => main.heightAt(p, f) !== null;
 
   { // soft shade where walls and trunks meet the ground
     const pos = [], uv = [], idx = [], strip = (a, b, n, w) => { const k = pos.length / 3; for (const [p, d, v] of [[a, -0.05, 1], [b, -0.05, 1], [b, w, 0], [a, w, 0]]) { pos.push(p[0] + n[0] * d, 0.215, -(p[1] + n[1] * d)); uv.push(0.5, v); } idx.push(k, k + 2, k + 1, k, k + 3, k + 2); };
@@ -1008,5 +1016,5 @@ function buildScene(renderer, lite) {
     for (const m of details) m.visible = C.copy(m.boundingSphere.center).distanceTo(camera.position) - m.boundingSphere.radius < (sky ? 230 : 110);
     sortTrees(camera, sky ? 0 : lite ? 32 : 48); main.update(camera, sky);
   }
-  return { scene, solids, heightAt, ribbon, centre, update, look, glassMat };
+  return { scene, solids, heightAt, skin, indoors, parked, ribbon, centre, update, look, glassMat };
 }
