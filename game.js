@@ -1,18 +1,18 @@
 // The game: your student, the camera, vehicles, other players and the connection. The sports themselves are in sports.js, their rules in room.js.
-(() => {
+window.startGame = async (step) => { // step(what comes next): called by the loading screen in index.html
   const $ = (id) => document.getElementById(id), view = $('view'), { RIDES, SAY } = Play, { inside, dist, closestOnSegment } = Route;
-  let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: view, antialias: true, powerPreference: 'high-performance' }); } catch { $('fail').style.display = 'grid'; return; }
+  await step('Waking up the graphics'); let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: view, antialias: true, powerPreference: 'high-performance' }); } catch { $('fail').style.display = 'grid'; return; } // no 3D on this device
   const touch = matchMedia('(pointer: coarse)').matches, lite = touch || innerWidth < 760; let ratio = Math.min(devicePixelRatio, lite ? 1.5 : 1.75); renderer.setPixelRatio(ratio);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1;
   view.addEventListener('webglcontextlost', () => setTimeout(() => location.reload(), 800)); // the device dropped its graphics: start afresh instead of staying black
-  const built = buildScene(renderer, lite), campus = Walk.arena({ ...built, bounds: CAMPUS.bounds }, built.parked.map((p) => p.solid)), rooms = {}, scene = campus.scene, people = People(64, campus.look.pbr), A = people.A, camera = new THREE.PerspectiveCamera(64, 1, 0.12, 2600);
+  await step('Unpacking the materials'); const built = await buildScene(renderer, lite, step); await step('Getting the students ready', 0.85); const campus = Walk.arena({ ...built, bounds: CAMPUS.bounds }, built.parked.map((p) => p.solid)), rooms = {}, scene = campus.scene, people = People(64, campus.look.pbr), A = people.A, camera = new THREE.PerspectiveCamera(64, 1, 0.12, 2600);
   for (const p of campus.parked) p.set.a.castShadow = false; // vehicles can move, and the sun's shadows are drawn only once
   const casters = () => [...people.group.children.filter((m) => m.castShadow || m.caster), ...[...cars.values()].map((c) => c.body), ...sports.casters], grass = Grass({ campus, look: campus.look, lite }), mirror = Mirror({ renderer, scene, look: campus.look, lite, skip: () => [...campus.weather.unseen, grass.mesh], keep: () => [...people.group.children, ...sports.casters, ...campus.parked.flatMap((p) => [p.set.a, p.set.b])] }), shadows = Shadows({ renderer, campus, movers: casters, lite }); for (const m of people.group.children) m.caster = m.castShadow;
   scene.add(people.group); if (touch) document.body.classList.add('touch');
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), turn = (a) => Math.atan2(Math.sin(a), Math.cos(a)), TAU = Math.PI * 2, store = { get: () => { try { return JSON.parse(localStorage.getItem('campus-player')) || {}; } catch { return {}; } }, set: (v) => { try { localStorage.setItem('campus-player', JSON.stringify(v)); } catch { /* private window */ } } };
 
   // you, and everybody you can see
-  const saved = store.get(), pickAny = (k) => Math.floor(Math.random() * people.LOOK[k].length);
+  const SIZE = people.size, saved = store.get(), pickAny = (k) => Math.floor(Math.random() * people.LOOK[k].length);
   const me = { id: 0, name: saved.name || '', look: people.KEYS.map((k, i) => (Number.isInteger(saved.look?.[i]) ? saved.look[i] % people.LOOK[k].length : pickAny(k))), x: -224.5, z: -74, y: 0.15, f: 0, vy: 0, vx: 0, vz: 0, h: 2.6, yaw: 2.6, tilt: -0.08, s: 0, ph: 0, a: 0, at: 0, w: '', v: null, sp: 0, st: 0, roll: 0 };
   const others = new Map(), cars = new Map(); // cars: vehicles that are not where they were parked
   let world = campus, playing = false, clock = 0, frame = 0, shake = 0, looked = -9;
@@ -39,15 +39,15 @@
   const input = () => { let [x, y] = stick; const on = (...k) => k.some((c) => keys.has(c)); if (on('KeyW', 'ArrowUp')) y++; if (on('KeyS', 'ArrowDown')) y--; if (on('KeyA', 'ArrowLeft')) x--; if (on('KeyD', 'ArrowRight')) x++; const l = Math.max(1, Math.hypot(x, y)); return [x / l, y / l]; };
   let holding = false; function act(down) { if (down === holding || !playing) return; holding = down; sports.act(down); }
   const setAct = (a) => { me.a = a; me.at = 0; };
-  function jump() { if (!playing || sports.alt()) return; if (me.v === null && me.vy === 0 && !sports.lock()) { me.vy = 4.7; setAct(A.jump); } }
+  function jump() { if (!playing || sports.alt()) return; if (me.v === null && me.vy === 0 && !sports.lock()) { me.vy = 4.3; setAct(A.jump); } }
   const emote = (n) => { if (me.v === null && !sports.lock()) setAct([0, A.wave, A.dance, A.clap][n]); };
 
   // ---------- on foot ----------
   function walk(dt) {
-    let [x, y] = input(); const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || runOn, top = (run ? 8 : 4.6) * Math.min(1, Math.hypot(x, y)), a = me.yaw + Math.atan2(x, y), k = 1 - Math.exp(-dt * (me.vy ? 2 : 11));
+    let [x, y] = input(); const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || runOn, top = (run ? 6.6 : 3.1) * Math.min(1, Math.hypot(x, y)), a = me.yaw + Math.atan2(x, y), k = 1 - Math.exp(-dt * (me.vy ? 2 : 11));
     me.vx += (Math.sin(a) * top - me.vx) * k; me.vz += (Math.cos(a) * top - me.vz) * k; const v = Math.hypot(me.vx, me.vz), n = Math.ceil((v * dt) / 0.25);
     if (top > 0.1) { me.h += turn(a - me.h) * (1 - Math.exp(-dt * 12)); if (me.a >= A.wave) setAct(0); }
-    const x0 = me.x, z0 = me.z; for (let i = 0; i < n; i++) { [me.x, me.z] = Walk.pushOut(world, [me.x + (me.vx * dt) / n, me.z + (me.vz * dt) / n], me.f, 0.32); me.f = world.heightAt([me.x, me.z], me.f); }
+    const x0 = me.x, z0 = me.z; for (let i = 0; i < n; i++) { [me.x, me.z] = Walk.pushOut(world, [me.x + (me.vx * dt) / n, me.z + (me.vz * dt) / n], me.f, 0.29); me.f = world.heightAt([me.x, me.z], me.f); }
     me.s = dt ? Math.min(v, Math.hypot(me.x - x0, me.z - z0) / dt) : 0; settle(dt);
   }
   function settle(dt) { // feet on the ground, or falling towards it
@@ -124,7 +124,7 @@
   function follow(dt) {
     const c = me.v !== null && cars.get(me.v), k = c && kindOf(me.v), shot = sports.camera(); if (shot) { const q = 1 - Math.exp(-dt * (shot.snap ? 99 : 7)); camera.position.lerp(shot.from, q); pivot.lerp(shot.to, shot.snap ? 1 : 1 - Math.exp(-dt * 9)); camera.lookAt(pivot); return; }
     if (c && clock - looked > 1.4) { me.yaw += turn(c.h - me.yaw) * (1 - Math.exp(-dt * 3.2)); me.tilt += (-0.14 - me.tilt) * Math.min(1, dt * 2); }
-    const want = c ? (k.open ? 4.4 : k.len * 1.7 + 3) : sports.wide() ? 5.6 : touch ? 3.9 : 3.5, up = c ? (k.open ? 1.6 : k.len > 4 ? 3 : 1.75) : sports.wide() ? 2.1 : 1.5, side = c ? 0 : 0.38, sy = Math.sin(me.yaw), cy = Math.cos(me.yaw), ct = Math.cos(me.tilt), st = Math.sin(me.tilt), inn = me.w || (world.indoors && world.indoors([me.x, me.z], me.f));
+    const want = c ? (k.open ? 4.8 : k.len * 1.7 + 3.4) : sports.wide() ? 5.6 : touch ? 3.9 : 3.5, up = c ? (k.open ? 1.6 : k.len > 4 ? 3 : 1.75) : sports.wide() ? 2 : 1.5 * SIZE, side = c ? 0 : 0.38, sy = Math.sin(me.yaw), cy = Math.cos(me.yaw), ct = Math.cos(me.tilt), st = Math.sin(me.tilt), inn = me.w || (world.indoors && world.indoors([me.x, me.z], me.f));
     let px = me.x + cy * side, pz = me.z - sy * side; if (!me.w && blockedAt(px, me.y + up, pz, inn)) { px = me.x; pz = me.z; } pivot.set(px, me.y + up, -pz);
     let d = 0.02; for (; d < want; d += 0.15) { const x = px - sy * ct * (d + 0.15), z = pz - cy * ct * (d + 0.15); if (me.w ? x < world.bounds[0] || x > world.bounds[2] || z < world.bounds[1] || z > world.bounds[3] : blockedAt(x, me.y + up - st * (d + 0.15), z, inn)) break; } d = Math.min(d, want); back = d < back ? d : back + (d - back) * (1 - Math.exp(-dt * 4));
     camera.position.set(px - sy * ct * back, me.y + up - st * back, -(pz - cy * ct * back));
@@ -164,7 +164,7 @@
   function names() {
     const W = innerWidth, H = innerHeight, list = [...others.values()].filter((o) => o.w === me.w && o.y > -40).map((o) => [Math.hypot(o.x - me.x, o.z - me.z), o]).sort((a, b) => a[0] - b[0]).slice(0, 14).filter(([d]) => d < 45); if (words.get(me.id) || sports.mark(me)) list.push([0, me]); const on = new Set(list.map((l) => l[1]));
     for (const [o, el] of tags) if (!on.has(o)) { el.remove(); tags.delete(o); }
-    for (const [d, o] of list) { let el = tags.get(o); if (!el) { el = document.createElement('div'); el.className = 'tag'; $('tags').append(el); tags.set(o, el); } const w = words.get(o.id), s = w ? w.x : o === me ? 'You' : o.name, cls = 'tag' + (w ? ' said' : '') + (sports.mark(o) ? ' it' : ''); if (el.textContent !== s) el.textContent = s; if (el.className !== cls) el.className = cls; const at = o.seat && o.v !== null ? o.seat : o; v3.set(at.x, at.y + (o.v !== null ? (kindOf(o.v).open ? 1.25 : kindOf(o.v).len > 4 ? 3.2 : 1.7) : 2), -at.z).project(camera); el.style.opacity = v3.z < 1 ? 1 : 0; el.style.transform = `translate(-50%,-100%) translate(${((v3.x + 1) / 2) * W}px,${((1 - v3.y) / 2) * H}px)`; el.style.zIndex = 100 - Math.round(d); }
+    for (const [d, o] of list) { let el = tags.get(o); if (!el) { el = document.createElement('div'); el.className = 'tag'; $('tags').append(el); tags.set(o, el); } const w = words.get(o.id), s = w ? w.x : o === me ? 'You' : o.name, cls = 'tag' + (w ? ' said' : '') + (sports.mark(o) ? ' it' : ''); if (el.textContent !== s) el.textContent = s; if (el.className !== cls) el.className = cls; const at = o.seat && o.v !== null ? o.seat : o; v3.set(at.x, at.y + (o.v !== null ? (kindOf(o.v).open ? 1.25 : kindOf(o.v).len > 4 ? 3.2 : 1.7) : 2 * SIZE), -at.z).project(camera); el.style.opacity = v3.z < 1 ? 1 : 0; el.style.transform = `translate(-50%,-100%) translate(${((v3.x + 1) / 2) * W}px,${((1 - v3.y) / 2) * H}px)`; el.style.zIndex = 100 - Math.round(d); }
     for (const [id, w] of words) if (clock > w.until) words.delete(id);
   }
   function note(x, ms = 3500) { const n = $('note'); n.textContent = x; n.hidden = false; clearTimeout(note.t); note.t = setTimeout(() => { n.hidden = true; }, ms); }
@@ -205,16 +205,17 @@
   $('startForm').onsubmit = (e) => { e.preventDefault(); begin(wanted); }; $('make').onclick = () => begin('NEW'); $('joinCode').onclick = () => { const c = $('code').value.trim(); if (c.length !== 5) { $('err').textContent = 'A room code has five letters.'; $('code').focus(); return; } begin(c); }; $('solo').onclick = () => begin('', true); $('code').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $('joinCode').click(); } };
 
   // ---------- loop ----------
-  function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.fov = innerWidth < innerHeight ? 74 : 64; if (playing) camera.clearViewOffset(); else if (innerWidth > 760) camera.setViewOffset(innerWidth, innerHeight, -210, 0, innerWidth, innerHeight); else camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.28, innerWidth, innerHeight); camera.updateProjectionMatrix(); }
+  function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.fov = innerWidth < innerHeight ? 66 : 54; // close to what a person sees: a wider lens would make the college look small and far away
+    if (playing) camera.clearViewOffset(); else if (innerWidth > 760) camera.setViewOffset(innerWidth, innerHeight, -210, 0, innerWidth, innerHeight); else camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.28, innerWidth, innerHeight); camera.updateProjectionMatrix(); }
   addEventListener('resize', resize); resize();
   let last = 0, first = true, slow = 0;
   function tick(now) {
     const raw = Math.max(0, (now - last) / 1000 || 0), dt = Math.min(0.05, raw); last = now; clock += dt; me.at += dt;
     if (playing) { if (me.v !== null) drive(dt); else if (!sports.lock()) walk(dt); else { me.s = 0; settle(dt); } if (me.a === A.throw && me.at > 0.7) setAct(0); if (me.a === A.kick && me.at > 0.5) setAct(0); if (me.a === A.wave && me.at > 3) setAct(0); report(dt); } else { settle(dt); me.h = 2.6 + Math.sin(clock * 0.5) * 0.25; }
     smooth(dt); for (const o of others.values()) o.at += dt; placeCars(dt); sports.update(dt); prompt();
-    if (playing) follow(dt); else { const a = 2.6, r = 3.1; camera.position.set(me.x + Math.sin(a) * r, me.y + 1.45, -(me.z + Math.cos(a) * r)); camera.lookAt(me.x, me.y + 1.02, -me.z); }
-    for (const o of everyone()) if (o.v === null) o.ph += (Math.abs(o.s) * TAU * dt) / (1.15 + 0.26 * Math.abs(o.s));
-    if (frame % 2 === 0 || !me.w) people.draw([...everyone().filter((o) => o.w === me.w && o.y > -40 && !(o === me && playing && back < 0.75 && !sports.camera())).map((o) => (o.v !== null && o.seat ? Object.assign(o.shown ||= {}, o.seat, { look: o.look, col: o === me ? null : o.shown?.col, at: 0, s: 0, ph: 0 }) : o)), ...(me.w ? [] : sports.bots())], clock); sports.held();
+    if (playing) follow(dt); else { const a = 2.6, r = 3.2; camera.position.set(me.x + Math.sin(a) * r, me.y + 1.3, -(me.z + Math.cos(a) * r)); camera.lookAt(me.x, me.y + 0.86, -me.z); }
+    for (const o of everyone()) if (o.v === null) o.ph += (Math.abs(o.s) * TAU * dt) / (1.05 + 0.24 * Math.abs(o.s));
+    people.eye.copy(camera.position); if (frame % 2 === 0 || !me.w) people.draw([...everyone().filter((o) => o.w === me.w && o.y > -40 && !(o === me && playing && back < 0.75 && !sports.camera())).map((o) => (o.v !== null && o.seat ? Object.assign(o.shown ||= {}, o.seat, { look: o.look, col: o === me ? null : o.shown?.col, at: 0, s: 0, ph: 0 }) : o)), ...(me.w ? [] : sports.bots())], clock); sports.held();
     { const c = camera.position, inn = !me.w && campus.indoors([c.x, -c.z], me.f); campus.weather.tick(dt, camera, { inside: inn, off: !!me.w }); sound.rain((campus.weather.fall || 0) * (me.w ? 0.3 : inn ? 0.5 : 1)); }
     sound.engine(me.sp, me.v !== null ? kindOf(me.v) : null);
     if (world === campus && !first) { camera.getWorldDirection(dir); if (seen.distanceToSquared(camera.position) > 2.5 || seenD.distanceToSquared(dir) > 0.006) { seen.copy(camera.position); seenD.copy(dir); campus.update(camera, false); } }
@@ -224,9 +225,12 @@
       camera.getWorldDirection(dir); const w = campus.weather.wet, c = camera.position, [far, pond] = ponds.map((p) => [Math.hypot(p[0] - c.x, p[1] + c.z), p]).sort((a, b) => a[0] - b[0])[0], near = Math.min(1, (24 - far) / 5), ahead = far < 5 || (pond[0] - c.x) * dir.x - (pond[1] + c.z) * dir.z > far * 0.45;
       if (near > 0 && ahead && (w <= 0.05 || far < 9)) mirror.draw(camera, pond[2], 0.02, near); else if (w > 0.05) mirror.draw(camera, 0.06, 0.16); else mirror.off();
     }
-    const warm = []; if (first) scene.traverse((o) => { if (o.isMesh && o.frustumCulled) { o.frustumCulled = false; warm.push(o); } }); renderer.render(world.scene, camera); for (const o of warm) o.frustumCulled = true; if (shadows.after()) seen.set(1e9, 0, 0); if (first) { first = false; shadows.start(); campus.weather.shelter([people.group, grass.mesh, ...campus.stemsAndLeaves(), ...new Set(campus.parked.flatMap((p) => [p.set.a, p.set.b, p.set.under]))]); mirror.draw(camera, 0.06); seen.set(1e9, 0, 0); $('loading').hidden = true; }
+    const warm = []; if (first) scene.traverse((o) => { if (o.isMesh && o.frustumCulled) { o.frustumCulled = false; warm.push(o); } }); renderer.render(world.scene, camera); for (const o of warm) o.frustumCulled = true; if (shadows.after()) seen.set(1e9, 0, 0); if (first) { first = false; shadows.start(); campus.weather.shelter([people.group, grass.mesh, ...campus.stemsAndLeaves(), ...new Set(campus.parked.flatMap((p) => [p.set.a, p.set.b, p.set.under]))]); mirror.draw(camera, 0.06); seen.set(1e9, 0, 0); }
     names(); frame++;
   }
-  renderer.setAnimationLoop(tick);
+  // the graphics card prepares every material and picture before the first view, in small helpings
+  await step('Mixing the materials', 0.88); settle(0.05); people.draw([me], 0); await Promise.race([renderer.compileAsync(scene, camera), new Promise((ok) => setTimeout(ok, 15000))]);
+  { const pics = new Set(); scene.traverse((o) => { for (const m of [o.material].flat()) if (m) for (const k of ['map', 'normalMap', 'alphaMap', 'emissiveMap']) if (m[k]?.image) pics.add(m[k]); }); let n = 0, t = performance.now(); for (const p of pics) { renderer.initTexture(p); n++; if (performance.now() - t > 40) { await step('Hanging up the pictures', 0.9 + (0.06 * n) / pics.size); t = performance.now(); } } }
+  await step('Almost there: turning on the light', 0.98); tick(performance.now()); await step('Almost there: turning on the light', 0.99); tick(performance.now()); renderer.setAnimationLoop(tick);
   window.campusGame = { me, others, cars, campus, sports, tick, net, renderer, camera, goTo, enter, keys, input, use, act, jump, begin, find, people, get offer() { return offer; } };
-})();
+};

@@ -39,7 +39,13 @@
   #names { margin:8px 0; padding:0; list-style:none; max-height:200px; overflow:auto; } #names li { padding:4px 0; border-top:1px solid var(--line); } #inviteCode { margin:0 0 8px; font-weight:600; }
   #stick,#btns { display:none; position:fixed; touch-action:none; } .play.touch #stick { display:block; } .play.touch #btns { display:grid; } #stick { left:max(22px,env(safe-area-inset-left)); bottom:max(26px,env(safe-area-inset-bottom)); width:124px; height:124px; border-radius:50%; background:rgba(255,255,255,.5); border:2px solid rgba(255,255,255,.95); } #stick i { position:absolute; left:36px; top:36px; width:48px; height:48px; border-radius:50%; background:var(--brand); }
   #btns { right:max(16px,env(safe-area-inset-right)); bottom:max(26px,env(safe-area-inset-bottom)); grid-template-columns:auto auto; gap:10px; justify-items:end; align-items:end; } #btns button { width:66px; height:66px; border-radius:50%; border:2px solid #fff; background:rgba(15,82,114,.86); color:#fff; font-weight:600; font-size:14px; line-height:1.15; touch-action:none; } #btns [aria-pressed=true] { background:#c77f0b; } #bAct { grid-column:1 / 3; width:84px !important; height:84px !important; background:rgba(163,38,44,.9) !important; }
-  #loading,#fail { position:fixed; inset:0; display:grid; place-items:center; background:#eef3f6; font-size:17px; padding:24px; text-align:center; } #fail { display:none; }
+  #fail { position:fixed; inset:0; z-index:9; display:none; place-items:center; background:#eef3f6; font-size:17px; padding:24px; text-align:center; }
+  #loading { position:fixed; inset:0; z-index:8; display:flex; align-items:flex-end; background:#dfe9ef url(loading.jpg) 47% 40% / cover; transition:opacity .5s; } #loading.done { opacity:0; pointer-events:none; }
+  #loading > div { width:100%; padding:20px max(28px,5vw) max(24px,env(safe-area-inset-bottom)); background:var(--paper); border-top:1px solid var(--line); } #loading h1 { margin-bottom:12px; }
+  #loading p { display:flex; justify-content:space-between; gap:16px; margin:0 0 8px; font-weight:600; font-variant-numeric:tabular-nums; } #loading small { display:block; min-height:1.5em; margin-top:10px; font-size:14px; color:var(--muted); }
+  #bar { position:relative; height:10px; border-radius:5px; background:var(--brand-soft); overflow:hidden; } #bar i { display:block; height:100%; border-radius:5px; background:var(--brand); transform:translateX(-100%); transition:transform .9s cubic-bezier(.2,.6,.3,1); will-change:transform; }
+  #bar::after { content:''; position:absolute; inset:0; background:linear-gradient(90deg,transparent 35%,rgba(255,255,255,.6) 50%,transparent 65%); animation:sweep 1.5s linear infinite; } @keyframes sweep { from { transform:translateX(-100%); } to { transform:translateX(100%); } }
+  @media (prefers-reduced-motion:reduce) { #loading,#bar i { transition:none; } #bar::after { display:none; } }
   @media (max-width:760px) {
     #start { left:12px; right:12px; top:auto; bottom:12px; transform:none; width:auto; max-height:56vh; padding:16px; } h1 { font-size:20px; } #score { top:66px; max-width:calc(100vw - 24px); width:max-content; padding:6px 12px; } #score b { font-size:16px; } #note { top:138px; font-size:14px; } #prompt { bottom:168px; } #power { bottom:228px; } .btn { padding:8px 12px; }
   }
@@ -49,7 +55,13 @@
 <body>
 <canvas id="view" tabindex="0" aria-label="3D campus game"></canvas>
 <div id="tags"></div>
-<div id="loading">Building the campus…</div>
+<div id="loading"><div>
+  <h1>MLRIT Campus Game</h1>
+  <p><span id="stage" role="status">Getting the campus</span><span id="percent">0%</span></p>
+  <div id="bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+  <small id="tip"></small>
+  <button class="btn main" id="again" hidden>Try again</button>
+</div></div>
 
 <section id="start" aria-label="Start">
   <form id="startForm">
@@ -89,24 +101,28 @@
 <div id="btns"><button id="bAct" hidden>Hit</button><button id="bRun" aria-pressed="false">Run</button><button id="bJump">Jump</button></div>
 <div id="fail"><p>This browser could not start 3D graphics. Turn on hardware acceleration, or open the page in a current version of Chrome, Edge, Firefox or Safari.</p></div>
 
-<script src="vendor/three.js"></script>
-<script src="campus-data.js"></script>
-<script src="route.js"></script>
-<script src="walk.js"></script>
-<script src="sky/sun.js"></script>
-<script src="materials.js"></script>
-<script src="weather.js"></script>
-<script src="vehicles.js"></script>
-<script src="mainblock.js"></script>
-<script src="sculptures.js"></script>
-<script src="scene.js"></script>
-<script src="shadows.js"></script>
-<script src="grass.js"></script>
-<script src="water.js"></script>
-<script src="rooms.js"></script>
-<script src="people.js"></script>
-<script src="room.js"></script>
-<script src="sports.js"></script>
-<script src="game.js"></script>
+<script>
+// The loading screen: fetch the files, build the campus part by part, prepare the graphics. The bar follows the real work.
+(async () => {
+  const $ = (id) => document.getElementById(id), FILES = { 'vendor/three.js': 768, 'campus-data.js': 51, 'route.js': 4, 'walk.js': 2, 'sky/sun.js': 616, 'materials.js': 43, 'weather.js': 18, 'vehicles.js': 44, 'mainblock.js': 44, 'sculptures.js': 20, 'scene.js': 161, 'shadows.js': 5, 'grass.js': 7, 'water.js': 4, 'rooms.js': 31, 'person.js': 1436, 'people.js': 23, 'room.js': 24, 'sports.js': 28, 'game.js': 40 }; // KB, only used to share out the bar
+  const total = Object.values(FILES).reduce((a, b) => a + b), names = Object.keys(FILES), got = {}, GET = 0.45, BUILD = 0.4, PARTS = 16; let part = 0, shown = 0;
+  const bar = (v, text) => { shown = Math.max(shown, Math.min(1, v)); const n = Math.round(shown * 100); $('bar').firstElementChild.style.transform = `translateX(${n - 100}%)`; $('bar').setAttribute('aria-valuenow', n); $('percent').textContent = n + '%'; if (text) $('stage').textContent = text; };
+  const draw = () => new Promise((ok) => { const t = setTimeout(ok, 60); requestAnimationFrame(() => setTimeout(() => { clearTimeout(t); ok(); })); }); // lets the page show itself; a hidden tab gets no frames, so it does not wait for one
+  const touch = matchMedia('(pointer: coarse)').matches, TIPS = touch ? ['Left stick to move, drag to look around.', 'Walk up to a bike or car to ride it.', 'Tap Games for cricket, football, basketball and the campus race.', 'Make a private room to play only with your friends.'] : ['W A S D to move, Shift to run, Space to jump.', 'Walk up to a bike or car and press E to ride it.', 'Press G for cricket, football, basketball and the campus race.', 'Make a private room to play only with your friends.'];
+  let tip = Math.floor(Math.random() * TIPS.length); const nextTip = () => { $('tip').textContent = TIPS[tip++ % TIPS.length]; }, tips = setInterval(nextTip, 4500); nextTip();
+  const count = () => { const kb = Object.values(got).reduce((a, b) => a + b, 0); bar((GET * kb) / total, `Getting the campus: ${(kb / 1024).toFixed(1)} of ${(total / 1024).toFixed(1)} MB`); };
+  const run = (src) => new Promise((ok, no) => { const t = document.createElement('script'); t.src = src; t.onload = ok; t.onerror = () => no(new Error(src)); document.head.append(t); });
+  async function get(name) { // read piece by piece, so a slow connection still shows movement
+    const r = await fetch(name); if (!r.ok) throw new Error(name); if (!r.body) { const b = await r.blob(); got[name] = FILES[name]; count(); return b; }
+    const reader = r.body.getReader(), bits = []; let n = 0; for (;;) { const { done, value } = await reader.read(); if (done) break; bits.push(value); n += value.length; got[name] = Math.min(FILES[name], n / 1024); count(); } got[name] = FILES[name]; count(); return new Blob([...bits, `\n//# sourceURL=${name}`], { type: 'text/javascript' });
+  }
+  try {
+    if (location.protocol === 'file:') for (const n of names) { await run(n); got[n] = FILES[n]; count(); } // opened by double-click: files cannot be fetched
+    else { const all = names.map(get); await Promise.all(all); for (const b of all) { const u = URL.createObjectURL(await b); await run(u); URL.revokeObjectURL(u); } }
+    await startGame(async (text, share) => { bar(share ?? GET + (BUILD * ++part) / PARTS, text); await draw(); });
+    bar(1, 'Ready'); clearInterval(tips); $('loading').classList.add('done'); setTimeout(() => { $('loading').hidden = true; }, 550);
+  } catch (e) { console.error(e); clearInterval(tips); $('stage').textContent = 'The campus could not be loaded. Check your internet connection, then try again.'; $('tip').textContent = ''; $('again').hidden = false; $('again').onclick = () => location.reload(); }
+})();
+</script>
 </body>
 </html>

@@ -1,14 +1,21 @@
 // Serves the game and connects the players:  node server.js   (PORT=8123 by default)
 // One public campus for everybody, plus private rooms that open with a five-letter code and disappear when they are empty.
-const http = require('http'), fs = require('fs'), path = require('path'), { randomInt } = require('crypto'), { WebSocketServer } = require('ws'), { Room, PUBLIC_MAX } = require('./room.js');
+const http = require('http'), fs = require('fs'), path = require('path'), zlib = require('zlib'), { randomInt, createHash } = require('crypto'), { WebSocketServer } = require('ws'), { Room, PUBLIC_MAX } = require('./room.js');
 
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
-const PAGES = new Set(fs.readdirSync(__dirname).filter((f) => /\.(html|js)$/.test(f) && !/^(server|check)/.test(f)).concat(...['vendor', 'sky'].map((d) => fs.readdirSync(path.join(__dirname, d)).map((f) => d + '/' + f)))); // only these files are ever sent
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.ico': 'image/x-icon' };
+const PAGES = new Set(fs.readdirSync(__dirname).filter((f) => /\.(html|js|jpg)$/.test(f) && !/^(server|check|make-)/.test(f)).concat(...['vendor', 'sky'].map((d) => fs.readdirSync(path.join(__dirname, d)).map((f) => d + '/' + f)))); // only these files are ever sent
+const packed = new Map(); // file -> its bytes, small and plain, and a mark that changes with the file
+function read(f) {
+  const file = path.join(__dirname, f), at = fs.statSync(file).mtimeMs, old = packed.get(f); if (old?.at === at) return old;
+  const plain = fs.readFileSync(file), p = { at, plain, small: /\.(html|js|css|svg)$/.test(f) ? zlib.gzipSync(plain, { level: 7 }) : null, tag: `"${createHash('sha1').update(plain).digest('base64url')}"` }; packed.set(f, p); return p;
+}
 const server = http.createServer((req, res) => {
   let f; try { f = decodeURIComponent(req.url.split('?')[0]).slice(1) || 'index.html'; } catch { f = ''; }
   if (!PAGES.has(f) || !/^(GET|HEAD)$/.test(req.method)) { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('Not found'); }
-  res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
-  if (req.method === 'HEAD') return res.end(); fs.createReadStream(path.join(__dirname, f)).on('error', () => res.destroy()).pipe(res);
+  let p; try { p = read(f); } catch { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('Not found'); }
+  const head = { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-cache', ETag: p.tag, Vary: 'Accept-Encoding', 'X-Content-Type-Options': 'nosniff' }, small = p.small && /\bgzip\b/.test(req.headers['accept-encoding'] || ''), body = small ? p.small : p.plain;
+  if (req.headers['if-none-match'] === p.tag) { res.writeHead(304, head); return res.end(); } // you have it already
+  res.writeHead(200, { ...head, 'Content-Length': body.length, ...(small && { 'Content-Encoding': 'gzip' }) }); res.end(req.method === 'HEAD' ? undefined : body);
 });
 
 const campus = new Room(), rooms = new Map(), LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ', MAX_ROOMS = 300, ROOM_MAX = 40; // no I, L or O: easy to read out

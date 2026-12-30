@@ -1,5 +1,5 @@
 // Moving around, labels, map, search and routes.
-(() => {
+(async () => {
   const $ = (id) => document.getElementById(id), view = $('view');
   let renderer;
   try { renderer = new THREE.WebGLRenderer({ canvas: view, antialias: true, powerPreference: 'high-performance' }); }
@@ -11,7 +11,7 @@
 
   // A "world" is whatever you are walking in: the campus, or one of the rooms.
   const { arena } = Walk;
-  const campus = arena({ ...buildScene(renderer, lite), bounds: CAMPUS.bounds }), { scene, ribbon, centre } = campus, rooms = {};
+  const campus = arena({ ...await buildScene(renderer, lite), bounds: CAMPUS.bounds }), { scene, ribbon, centre } = campus, rooms = {};
   let world = campus, back = null, awake = 60; // awake: frames still to draw although nothing moves
   const wake = () => { awake = Math.max(awake, 24); };
   for (const e of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown', 'click', 'resize', 'input', 'change', 'focus']) addEventListener(e, wake, { capture: true, passive: true });

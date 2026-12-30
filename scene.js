@@ -1,6 +1,7 @@
 // Turns CAMPUS (metres, east/north) into a three.js scene. East = +x, north = -z, up = +y.
-function buildScene(renderer, lite) {
+async function buildScene(renderer, lite, step = async () => {}) { // step(what comes next) lets the page draw between the parts, so it never looks stuck
   const scene = new THREE.Scene(), look = Look(renderer, lite);
+  await step('Looking at the sky');
   const { inside, closestOnSegment, dist } = Route, { canvas, texture, rnd, surface, clamp } = look;
   const matt = (o) => surface(o);
   const edgesOf = (poly) => poly.map((a, i) => [a, poly[(i + 1) % poly.length]]);
@@ -19,7 +20,7 @@ function buildScene(renderer, lite) {
   Object.assign(sun.shadow.camera, { left: -310, right: 310, top: 300, bottom: -300, near: 10, far: 900 });
   sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.35; sun.shadow.radius = 1.6;
   scene.add(sun, sun.target);
-  const horizon = look.treeline(scene), weather = Weather({ renderer, scene, sun, probe, horizon, look, lite }); weather.set('sun', true);
+  const horizon = look.treeline(scene); await step('Getting the weather'); const weather = Weather({ renderer, scene, sun, probe, horizon, look, lite }); weather.set('sun', true);
 
   // ---------- one instanced box for almost everything with straight edges ----------
   const boxes = { matt: [], glass: [], detail: [], gloss: [], satin: [], glow: [] }; // detail = thin bars, skipped when too far away to see; gloss = polished tops, satin = polished sides, glow = lamps
@@ -96,6 +97,7 @@ function buildScene(renderer, lite) {
     return m;
   }
 
+  await step('Laying roads and lawns');
   // ---------- ground ----------
   const groundMat = look.ground, mats = {};
   const { at: [bx, by], rx, ry, deep, north, steps, tread, rim } = CAMPUS.bowl, bowlW = bx - rx, bowlE = (n) => bx + rx + 6 * Math.max(0, (n - by) / (north - by)), bowlHole = [[bowlW - 1.8, north], ...rim(steps * tread), [bowlE(north) + 1.8, north]];
@@ -172,6 +174,7 @@ function buildScene(renderer, lite) {
   for (const [kind, f] of Object.entries(frays)) { const g = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', f.pos, 3], ['uv', f.uv, 2], ['color', f.col, 4]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); g.setAttribute('normal', new THREE.Float32BufferAttribute(f.pos.map((_, i) => +(i % 3 === 1)), 3)); const m = new THREE.Mesh(g, look.fringe(kind)); m.material.side = THREE.DoubleSide; m.receiveShadow = true; scene.add(m); }
   CAMPUS.paths.forEach((p, i) => { if (p.kind !== 'none' && !sunkPaths.includes(p)) ribbon(p.pts, p.w, layer[p.kind] + i * 0.0005, groundMat(p.kind)); });
 
+  await step('Setting the kerbs');
   // ---------- kerbs ---------- black and white stones, as seen along the hospital garden and the college front
   // One unbroken row: stones share their end faces, corners are mitred, and a second row is never laid beside one that is there already.
   const kerbed = [], kerbPos = [], kerbCol = [], kerbCells = new Map(), KW = 0.1; // kerbed = where stones stand
@@ -202,6 +205,7 @@ function buildScene(renderer, lite) {
   kerb(CAMPUS.ground.filter((g) => g.kind === 'lawn')[1].poly, true);
   kerb([[-75, -113.4], [-49, -119.6]]); kerb([[-32, -123.6], [-6, -129.8]]);
 
+  await step('Putting up the buildings');
   // ---------- buildings ----------
   // Every wall is described in its own frame: u along the wall, v up, d outwards.
   function wallTools(a, b, sideOut) {
@@ -592,6 +596,7 @@ function buildScene(renderer, lite) {
     solids.push([[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([x, y]) => [e + x * c - y * s, n + x * s + y * c]));
   }
 
+  await step('Marking the courts');
   // ---------- grounds: courts, track, walls, gates, fountain ----------
   const netting = cutMat(64, 64, (g) => { g.strokeStyle = '#d9dad6'; g.lineWidth = 5; for (const k of [0, 32, 64]) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k, 64); g.moveTo(0, k); g.lineTo(64, k); g.stroke(); } }, true);
   for (const c of CAMPUS.courts) {
@@ -660,6 +665,7 @@ function buildScene(renderer, lite) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3)); scene.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#3b3d3e' })));
   }
 
+  await step('Opening the gates');
   // ---------- gates ----------
   const geometric = cutMat(512, 256, (g) => { // MLRIT leaf, as filmed: close level bars crossed by diagonals, a quarter circle and a small key pattern
     g.strokeStyle = '#5a5e62'; g.lineWidth = 13; g.strokeRect(7, 7, 498, 242); g.lineWidth = 6; for (let y = 28; y < 256; y += 19) { g.beginPath(); g.moveTo(0, y); g.lineTo(512, y); g.stroke(); } g.lineWidth = 8; for (const x of [150, 330]) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 256); g.stroke(); }
@@ -730,6 +736,7 @@ function buildScene(renderer, lite) {
     for (const x of [-10.1, 10.3]) kerbRow([gr(x, 1.5), gr(x, 9)], { base: () => 0.2, len: 0.9 }); // kerb at the sides of the forecourt
     { const p = gr(-13.2, 8); box(p[0], 2, p[1], 3.2, 1.5, 0.07, W.rot, '#f1f1ef'); const t = gr(-13.9, 8.05), u = gr(-12.4, 8.05); box(t[0], 2.1, t[1], 1.5, 1.1, 0.02, W.rot, '#b9cbd2'); box(u[0], 2, u[1], 1.4, 1.35, 0.02, W.rot, '#dfe6e4'); box(t[0], 2.68, t[1], 1.55, 0.18, 0.03, W.rot, '#c5342c'); for (const x of [-14.2, -12.2]) { const v = gr(x, 8); rod([v[0], 0, v[1]], [v[0], 1.4, v[1]], 0.04, '#8b9297'); } } // campus map board
   }
+  await step('Building the main block');
   // ---------- main block: porch, lobby, rooms and first floor ----------
   const mainBlock = CAMPUS.buildings.find((b) => b.id === 'mlrit'), hall = wallTools(mainBlock.poly[0], mainBlock.poly[1], area(mainBlock.poly) > 0 ? 1 : -1);
   hall.disc = (u, v, d, r) => { const [e, n] = hall.at(u, d); disc(e, v, n, r, '#fff6dc', 'glow'); };
@@ -753,6 +760,7 @@ function buildScene(renderer, lite) {
     for (let f = 1; f < 5; f++) { W.put(c, f * 3.5 + 2, -1.07, 2.5, 1.6, 0.1, '#e9e3d6'); W.put(c, f * 3.5 + 2, -1.03, 2.3, 1.4, 0.1, '#3f474a', 'glass'); W.put(c, f * 3.5 + 2, -0.96, 0.06, 1.4, 0.05, '#e9e3d6'); W.put(c, f * 3.5 + 2.95, -0.8, 2.9, 0.12, 0.6, '#eccfae'); }
     solids.push(W.area(0, L, -7.5, -6.6));
   }
+  await step('Building the open auditorium');
   // ---------- open auditorium in front of the JC Block, from the college video ----------
   // Its own frame: x = metres right of the middle of the building, d = metres out from the wall. Rows run straight, then turn 45 degrees towards the stage at both ends.
   // On the building side the seats step down again: two dark sitting tiers, a deck, then the tiled terrace in front of the hall. BACK = [where it starts, height], for the sitting part and for the small steps beside the ramp.
@@ -797,6 +805,7 @@ function buildScene(renderer, lite) {
     JW.put(jm, floor + 1.25, -8.94, 2.6, 2.5, 0.08, '#2c2320'); JW.put(jm, floor + F + 1.3, -8.94, 3.6, 2, 0.08, '#33393c', 'glass'); for (const d of [-4.6, -7.4]) { const p = JW.at(jm, d); disc(p[0], floor + F - 0.39, p[1], 0.2, '#fff6dc', 'glow'); } solids.push(JW.area(jm - 2.7, jm + 2.7, -9, -8.8));
   }
 
+  await step('Setting out the seats');
   // ---------- seating and small things, from the 360 photos ----------
   for (const [kind, e, n, deg, up = 0] of CAMPUS.seats) {
     const r = (deg * Math.PI) / 180, at = (x, y) => [e + x * Math.cos(r) - y * Math.sin(r), n + x * Math.sin(r) + y * Math.cos(r)], solid = (x, y, l, d) => solids.push([[-l / 2, -d / 2], [l / 2, -d / 2], [l / 2, d / 2], [-l / 2, d / 2]].map(([a, b]) => at(x + a, y + b)));
@@ -917,6 +926,7 @@ function buildScene(renderer, lite) {
     }
   }
 
+  await step('Parking the vehicles');
   // ---------- vehicles ----------
   const motor = Vehicles(look), swaps = [], parked = []; // parked = one entry per CAMPUS.fleet, in the same order
   const park = (kind, colours, lean = 0) => { const [l, w] = motor.size(kind), list = CAMPUS.fleet.filter((v) => v[0] === kind); if (list.length) swaps.push(motor.fleet(scene, kind, list.map(([, e, n, deg, tone], i) => { const r = (deg * Math.PI) / 180, c = Math.cos(r), q = Math.sin(r); solids.push([[-l / 2, -w / 2], [l / 2, -w / 2], [l / 2, w / 2], [-l / 2, w / 2]].map(([x, y]) => [e + x * c - y * q, n + x * q + y * c])); return [e, n, r, tone || colours[(i * 7 + ((i / 3) | 0)) % colours.length], lean]; }))); list.forEach((v, i) => { parked[CAMPUS.fleet.indexOf(v)] = { kind, set: swaps.at(-1), i, solid: solids.length - list.length + i }; }); };
@@ -925,6 +935,7 @@ function buildScene(renderer, lite) {
   park('bus', ['#f0b01e']); park('ambulance', ['#f6f6f4']); park('auto', ['#eec02a']);
   park('bike', ['#17181b', '#a11c21', '#1e3f86', '#17181b', '#3b3e42'], -0.13); park('scooter', ['#e9e9e6', '#7a8188', '#a11c21', '#2b4f8c', '#3b3e42'], -0.12);
 
+  await step('Planting the trees');
   // ---------- planting ----------
   function blocked(p, pad, skipPaths) {
     if (solids.some((s) => inside(p, s) || (pad && s.some((v, i) => dist(p, closestOnSegment(p, v, s[(i + 1) % s.length])) < pad)))) return true;
@@ -966,6 +977,7 @@ function buildScene(renderer, lite) {
     for (const p of sunkPaths) for (let i = 1; i < p.pts.length; i++) { const [a, c] = [p.pts[i - 1], p.pts[i]], n = norm(a, c); for (const s of [-1, 1]) { const o = [n[0] * s, n[1] * s], h = p.w / 2; run([a[0] + o[0] * h, a[1] + o[1] * h], [c[0] + o[0] * h, c[1] + o[1] * h], o); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals(); const m = new THREE.Mesh(g, groundMat('dust', 'free')); m.material.side = THREE.DoubleSide; m.receiveShadow = true; scene.add(m);
   }
+  await step('Shaping the ground');
   // ---------- lie of the land: soil banked against the walls, low rises in open ground ----------
   const wave = (x) => Math.sin(x * 1.31) * 0.5 + Math.sin(x * 0.57 + 1.7) * 0.5, clear = (p, verge = 1) => Math.min(...CAMPUS.paths.map((r) => { let d = 1e9; for (let i = 1; i < r.pts.length; i++) d = Math.min(d, dist(p, closestOnSegment(p, r.pts[i - 1], r.pts[i]))); return d - Math.max(r.w + verge * (r.verge || 0), 2) / 2; })), rises = [];
   {
@@ -1014,6 +1026,7 @@ function buildScene(renderer, lite) {
   { // the row of kerb stones is one mesh
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(kerbPos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(kerbCol, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, matt({ vertexColors: true, side: THREE.DoubleSide })); m.castShadow = m.receiveShadow = true; scene.add(m);
   }
+  await step('Checking every path');
   // ---------- nothing to walk through ---------- whatever stands between knee and chest height outdoors, and is not solid yet, becomes solid here
   const stems = []; // trunks and posts: these also push the camera aside
   {
