@@ -4,9 +4,10 @@
   let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: view, antialias: true, powerPreference: 'high-performance' }); } catch { $('fail').style.display = 'grid'; return; }
   const touch = matchMedia('(pointer: coarse)').matches, lite = touch || innerWidth < 760; let ratio = Math.min(devicePixelRatio, lite ? 1.5 : 1.75); renderer.setPixelRatio(ratio);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1;
+  view.addEventListener('webglcontextlost', () => setTimeout(() => location.reload(), 800)); // the device dropped its graphics: start afresh instead of staying black
   const built = buildScene(renderer, lite), campus = Walk.arena({ ...built, bounds: CAMPUS.bounds }, built.parked.map((p) => p.solid)), rooms = {}, scene = campus.scene, people = People(64, campus.look.pbr), A = people.A, camera = new THREE.PerspectiveCamera(64, 1, 0.12, 2600);
   for (const p of campus.parked) p.set.a.castShadow = false; // vehicles can move, and the sun's shadows are drawn only once
-  const casters = () => [...people.group.children.filter((m) => m.castShadow || m.caster), ...[...cars.values()].map((c) => c.body), ...sports.casters], grass = Grass({ campus, look: campus.look, lite }), shadows = Shadows({ renderer, campus, movers: casters, lite }); for (const m of people.group.children) m.caster = m.castShadow;
+  const casters = () => [...people.group.children.filter((m) => m.castShadow || m.caster), ...[...cars.values()].map((c) => c.body), ...sports.casters], grass = Grass({ campus, look: campus.look, lite }), mirror = Mirror({ renderer, scene, look: campus.look, lite, skip: () => [...campus.weather.unseen, grass.mesh], keep: () => [...people.group.children, ...sports.casters, ...campus.parked.flatMap((p) => [p.set.a, p.set.b])] }), shadows = Shadows({ renderer, campus, movers: casters, lite }); for (const m of people.group.children) m.caster = m.castShadow;
   scene.add(people.group); if (touch) document.body.classList.add('touch');
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), turn = (a) => Math.atan2(Math.sin(a), Math.cos(a)), TAU = Math.PI * 2, store = { get: () => { try { return JSON.parse(localStorage.getItem('campus-player')) || {}; } catch { return {}; } }, set: (v) => { try { localStorage.setItem('campus-player', JSON.stringify(v)); } catch { /* private window */ } } };
 
@@ -105,6 +106,7 @@
   function goTo(x, z, h) { if (me.v !== null) { net.send({ t: 'off' }); const c = cars.get(me.v); if (c) { c.r = c.r.filter((i) => i !== me.id); leaveCar(c); } } if (me.w) enter(''); [me.x, me.z] = Walk.pushOut(campus, [x, z], 0, 0.32); me.f = campus.heightAt([me.x, me.z], 0); me.y = floorAt(me.x, me.z, me.f)[1]; me.vx = me.vz = me.vy = 0; if (h !== undefined) me.h = me.yaw = h; me.tilt = -0.08; near.n = 0; }
 
   // ---------- what you can do right here ----------
+  const ponds = [...CAMPUS.seats.filter((s) => s[0] === 'pool').map((s) => [s[1], s[2], 0.5]), [...CAMPUS.fountain.at, 0.55]]; // [east, north, height of the water]
   const doors = CAMPUS.places.flatMap((p) => (p.rooms || []).map(([id, t]) => ({ id, t, at: p.at }))); let offer = null; const near = { n: 0 };
   function find() {
     if (me.v !== null) return { text: kindOf(me.v).open ? 'Get off' : 'Get out', fn: () => net.send({ t: 'off' }) }; if (me.w) return Math.hypot(me.x - world.start[0], me.z - world.start[1]) < 3 ? { text: 'Go outside', fn: () => enter('') } : null;
@@ -126,7 +128,7 @@
     let px = me.x + cy * side, pz = me.z - sy * side; if (!me.w && blockedAt(px, me.y + up, pz, inn)) { px = me.x; pz = me.z; } pivot.set(px, me.y + up, -pz);
     let d = 0.02; for (; d < want; d += 0.15) { const x = px - sy * ct * (d + 0.15), z = pz - cy * ct * (d + 0.15); if (me.w ? x < world.bounds[0] || x > world.bounds[2] || z < world.bounds[1] || z > world.bounds[3] : blockedAt(x, me.y + up - st * (d + 0.15), z, inn)) break; } d = Math.min(d, want); back = d < back ? d : back + (d - back) * (1 - Math.exp(-dt * 4));
     camera.position.set(px - sy * ct * back, me.y + up - st * back, -(pz - cy * ct * back));
-    if (!me.w) for (const [i, s] of campus.stems.entries()) { const b = stemBox[i], x = camera.position.x, z = -camera.position.z; if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) continue; const m = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], r = (b[2] - b[0]) / 2 - 1 + 0.24, l = dist([x, z], m) || 0.01; if (l < r) { camera.position.x = m[0] + ((x - m[0]) / l) * r; camera.position.z = -(m[1] + ((z - m[1]) / l) * r); } } // slide round a trunk instead of looking out of it const low = floorAt(camera.position.x, -camera.position.z, me.f)[1] + 0.25; if (camera.position.y < low) camera.position.y = low; if (inn) camera.position.y = Math.min(camera.position.y, me.f + 2.5);
+    if (!me.w) for (const [i, s] of campus.stems.entries()) { const b = stemBox[i], x = camera.position.x, z = -camera.position.z; if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) continue; const m = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], r = (b[2] - b[0]) / 2 - 1 + 0.24, l = dist([x, z], m) || 0.01; if (l < r) { camera.position.x = m[0] + ((x - m[0]) / l) * r; camera.position.z = -(m[1] + ((z - m[1]) / l) * r); } } /* slide round a trunk instead of looking out of it */ const low = floorAt(camera.position.x, -camera.position.z, me.f)[1] + 0.25; if (camera.position.y < low) camera.position.y = low; if (inn) camera.position.y = Math.min(camera.position.y, me.f + 2.5);
     if (shake > 0) { shake -= dt; camera.position.y += Math.sin(clock * 70) * shake * 0.12; } dir.set(sy * ct, st, -cy * ct); camera.lookAt(pivot.x + dir.x * 8, pivot.y + dir.y * 8, pivot.z + dir.z * 8);
   }
 
@@ -213,12 +215,16 @@
     if (playing) follow(dt); else { const a = 2.6, r = 3.1; camera.position.set(me.x + Math.sin(a) * r, me.y + 1.45, -(me.z + Math.cos(a) * r)); camera.lookAt(me.x, me.y + 1.02, -me.z); }
     for (const o of everyone()) if (o.v === null) o.ph += (Math.abs(o.s) * TAU * dt) / (1.15 + 0.26 * Math.abs(o.s));
     if (frame % 2 === 0 || !me.w) people.draw([...everyone().filter((o) => o.w === me.w && o.y > -40 && !(o === me && playing && back < 0.75 && !sports.camera())).map((o) => (o.v !== null && o.seat ? Object.assign(o.shown ||= {}, o.seat, { look: o.look, col: o === me ? null : o.shown?.col, at: 0, s: 0, ph: 0 }) : o)), ...(me.w ? [] : sports.bots())], clock); sports.held();
-    { const c = camera.position, inn = !me.w && campus.indoors([c.x, -c.z], me.f); campus.weather.tick(dt, camera, { ground: (x, z) => (campus.indoors([x, z], me.f) ? null : floorAt(x, z, me.f)[1]), inside: inn, off: !!me.w }); sound.rain((campus.weather.fall || 0) * (me.w ? 0.3 : inn ? 0.5 : 1)); }
+    { const c = camera.position, inn = !me.w && campus.indoors([c.x, -c.z], me.f); campus.weather.tick(dt, camera, { inside: inn, off: !!me.w }); sound.rain((campus.weather.fall || 0) * (me.w ? 0.3 : inn ? 0.5 : 1)); }
     sound.engine(me.sp, me.v !== null ? kindOf(me.v) : null);
     if (world === campus && !first) { camera.getWorldDirection(dir); if (seen.distanceToSquared(camera.position) > 2.5 || seenD.distanceToSquared(dir) > 0.006) { seen.copy(camera.position); seenD.copy(dir); campus.update(camera, false); } }
     if (raw > 0.027 && raw < 0.15) slow++; else slow = Math.max(0, slow - 2); if (slow > 40 && ratio > (lite ? 1 : 0.8)) { slow = 0; ratio = Math.max(lite ? 1 : 0.8, ratio * 0.87); renderer.setPixelRatio(ratio); }
     if (world === campus) { if (!first) shadows.before(me.x, me.y, me.z, me.v !== null ? me.sp : 0); grass.update(dt, playing ? camera.position.x + (me.x - camera.position.x) * 1.6 : me.x, playing ? -camera.position.z + (me.z + camera.position.z) * 1.6 : me.z, campus.weather.wet > 0.5 ? 1.7 : 1); }
-    const warm = []; if (first) scene.traverse((o) => { if (o.isMesh && o.frustumCulled) { o.frustumCulled = false; warm.push(o); } }); renderer.render(world.scene, camera); for (const o of warm) o.frustumCulled = true; if (shadows.after()) seen.set(1e9, 0, 0); if (first) { first = false; shadows.start(); seen.set(1e9, 0, 0); $('loading').hidden = true; }
+    if (world === campus && !first) { // the mirror: the nearest pond, or the wet ground while it rains
+      camera.getWorldDirection(dir); const w = campus.weather.wet, c = camera.position, [far, pond] = ponds.map((p) => [Math.hypot(p[0] - c.x, p[1] + c.z), p]).sort((a, b) => a[0] - b[0])[0], near = Math.min(1, (24 - far) / 5), ahead = far < 5 || (pond[0] - c.x) * dir.x - (pond[1] + c.z) * dir.z > far * 0.45;
+      if (near > 0 && ahead && (w <= 0.05 || far < 9)) mirror.draw(camera, pond[2], 0.02, near); else if (w > 0.05) mirror.draw(camera, 0.06, 0.16); else mirror.off();
+    }
+    const warm = []; if (first) scene.traverse((o) => { if (o.isMesh && o.frustumCulled) { o.frustumCulled = false; warm.push(o); } }); renderer.render(world.scene, camera); for (const o of warm) o.frustumCulled = true; if (shadows.after()) seen.set(1e9, 0, 0); if (first) { first = false; shadows.start(); campus.weather.shelter([people.group, grass.mesh, ...campus.stemsAndLeaves(), ...new Set(campus.parked.flatMap((p) => [p.set.a, p.set.b, p.set.under]))]); mirror.draw(camera, 0.06); seen.set(1e9, 0, 0); $('loading').hidden = true; }
     names(); frame++;
   }
   renderer.setAnimationLoop(tick);

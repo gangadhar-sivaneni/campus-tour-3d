@@ -41,7 +41,16 @@ const Look = (renderer, lite) => {
   // Fine grain, big stains and rain streaks laid over any colour in world space, so no two walls look alike.
   const grime = { value: new THREE.CanvasTexture(paint((x, y, i) => [at(fine, x, y) * 150 + mid[i] * 105, big[i] * 255, at(mid, x * 3, y >> 3) * 255])) };
   grime.value.wrapS = grime.value.wrapT = THREE.RepeatWrapping; grime.value.anisotropy = 4;
-  const wet = { now: { value: 0 }, t: { value: 0 } }; // rain: how wet the ground is, and time for the ripples (set by weather.js)
+  const none = (r, g, b, a) => { const t = new THREE.DataTexture(new Uint8Array([r, g, b, a]), 1, 1); t.needsUpdate = true; return t; };
+  // Rain and water: how wet the ground is, how hard it rains, time; `roof` = height of the highest thing at every spot, so shelter stays dry; `mirror` = the campus upside down (water.js), its matrix, and whether it is in use. Set by weather.js and water.js.
+  const wet = { now: { value: 0 }, fall: { value: 0 }, t: { value: 0 }, roof: { value: none(0, 0, 0, 255) }, area: { value: new THREE.Vector4(0, 0, 1e-6, 1e-6) }, mirror: { value: none(0, 0, 0, 0) }, matrix: { value: new THREE.Matrix4() }, seen: { value: 0 } };
+  const wetUniforms = (s) => Object.assign(s.uniforms, { grime, wetAll: wet.now, wetFall: wet.fall, wetT: wet.t, wetRoof: wet.roof, wetArea: wet.area, wetMirror: wet.mirror, wetMatrix: wet.matrix, wetSeen: wet.seen });
+  const WATER = `varying vec3 vG; uniform sampler2D grime, wetRoof, wetMirror; uniform float wetAll, wetFall, wetT, wetSeen; uniform vec4 wetArea; uniform mat4 wetMatrix;
+    float hash1(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+    vec2 rings(vec2 p, float t) { // drops falling on water: rings that spread and fade, three sizes of them
+      vec2 n = vec2(0.0); for (int k = 0; k < 3; k++) { vec2 q = p * (2.3 + float(k) * 1.45) + float(k) * 7.31, c = floor(q); float h = hash1(c), a = t * (0.75 + 0.5 * h) + h * 9.0, age = fract(a), r2 = hash1(c + floor(a) * 1.7); vec2 d = fract(q) - 0.5 - 0.22 * (vec2(r2, fract(r2 * 17.3)) - 0.5); float r = length(d) + 1e-4, w = r - age * 0.38; n += d / r * sin(w * 62.0) * smoothstep(0.1, 0.0, abs(w)) * (1.0 - age) * (1.0 - age); } return n; }
+    float dryAt(vec2 p, float y) { float s = 0.0; vec2 j = (texture2D(grime, p * 0.7).rb - 0.5) * 1.1; for (int i = 0; i < 2; i++) { vec2 q = (p + (i == 0 ? j : -j.yx) - wetArea.xy) * wetArea.zw; s += smoothstep(0.5, 1.2, texture2D(wetRoof, q).r - y); } return s * 0.5; }
+    vec4 mirrorAt(vec3 p, vec2 push) { vec4 m = wetMatrix * vec4(p, 1.0); vec2 q = m.xy / m.w + push; vec2 e = smoothstep(vec2(0.0), vec2(0.04), q) * smoothstep(vec2(0.0), vec2(0.04), 1.0 - q); vec4 c = texture2D(wetMirror, clamp(q, 0.002, 0.998)); return vec4(c.rgb, c.a * e.x * e.y * wetSeen); }`; // sky shows where the mirror is empty
   // Physically based material: roughness decides how sharply it mirrors the HDRI sky. The soft light from the sky comes from the hemisphere light, and only the sky map is mirrored (three.js would also mirror the hemisphere light as a flat white sky).
   const mirrorOnly = '#ifdef RE_IndirectSpecular\nradiance = vec3(0.0);\n#endif\n' + THREE.ShaderChunk.lights_fragment_maps.replace(/irradiance\s*\+=\s*getIBLIrradiance[^;]*;/i, ''), pbr = (o, more) => { const m = new THREE.MeshStandardMaterial({ roughness: 0.8, ...o }); m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_maps>', mirrorOnly); more?.(s); }; m.customProgramCacheKey = () => 'pbr'; return m; };
   // Relief: a normal map worked out from the picture itself (dark joints and cracks lie low, pale stones stand out). slope = how steep it is on average.
@@ -55,24 +64,26 @@ const Look = (renderer, lite) => {
   const plaster = { value: reliefOf(grime.value.image, 0.11) }; // fine unevenness for every wall, kerb and slab without a picture of its own
   function surface(o = {}, { grain = 1, foot = true, close = false, road = false, relief = null } = {}) { // close = grit you can see at your feet; with vertex colours it also frays the edge of a patch
     const m = pbr({ envMapIntensity: 0.75, ...o }, (s) => {
-      s.uniforms.grime = grime; s.uniforms.wet = wet.now; s.uniforms.wetT = wet.t; s.uniforms.relief = relief ? { value: relief } : plaster;
+      wetUniforms(s); s.uniforms.relief = relief ? { value: relief } : plaster;
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vG;').replace('#include <project_vertex>', `#include <project_vertex>
         vec4 gw = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
           gw = instanceMatrix * gw;
         #endif
         vG = (modelMatrix * gw).xyz;`);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vG; uniform sampler2D grime, relief; uniform float wet, wetT;')
-      .replace(mirrorOnly, mirrorOnly + '\nif (wet > 0.0 && up) { irradiance *= 1.0 - wet * mix(0.1, 0.5, puddle); radiance *= 1.0 + 0.7 * puddle * wet; }') // water lets little soft light back out: it mirrors
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D relief; ' + WATER)
+      .replace(mirrorOnly, mirrorOnly + '\nif (wet > 0.0 && up) { irradiance *= 1.0 - wet * mix(0.1, 0.5, puddle); radiance *= 1.0 + 0.35 * puddle * wet; vec4 m = mirrorAt(vG, wave * 0.045 / (1.0 + 0.12 * length(vViewPosition))); radiance = mix(radiance, m.rgb * 1.15, m.a * wet * mix(0.3, 1.0, puddle)); }') // water lets little soft light back out: it mirrors
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = clamp(roughnessFactor + (0.5 - grain) * 0.16, 0.05, 1.0); if (up) roughnessFactor = mix(roughnessFactor, mix(0.4, 0.05, puddle), wet);`)
+        roughnessFactor = clamp(roughnessFactor + (0.5 - grain) * 0.16, 0.05, 1.0); if (up) roughnessFactor = mix(roughnessFactor, mix(0.36, 0.04, puddle), wet); else roughnessFactor = mix(roughnessFactor, 0.34, wet * (0.35 + 0.65 * trickle));`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        { vec3 b = texture2D(relief, ${relief && o.map ? 'vMapUv' : 'gu * 0.43'}).xyz * 2.0 - 1.0; b.xy *= 1.0 - 0.96 * puddle * wet; if (puddle > 0.0) b.xy += (texture2D(grime, vG.xz * 1.7 + wetT * vec2(0.31, 0.23)).rb - 0.5) * 0.05 * puddle * wet;
+        { vec3 b = texture2D(relief, ${relief && o.map ? 'vMapUv' : 'gu * 0.43'}).xyz * 2.0 - 1.0; b.xy *= 1.0 - 0.96 * puddle * wet; if (up && wet > 0.0) b.xy += vec2(wave.x, -wave.y) * mix(0.1, 0.32, puddle) * wet;
           vec3 w = up ? vec3(b.x, 0.0, -b.y) : gn.x > gn.z ? vec3(0.0, b.y, b.x) : vec3(b.xy, 0.0); normal = normalize(normal + (viewMatrix * vec4(w, 0.0)).xyz); }`).replace('#include <color_fragment>', `#include <color_fragment>
         vec3 gn = abs(normalize(cross(dFdx(vG), dFdy(vG))));
         bool up = gn.y > 0.6; vec2 gu = up ? vG.xz : (gn.x > gn.z ? vG.zy : vG.xy);
+        float wet = 0.0, trickle = 0.0; vec2 wave = vec2(0.0); if (wetAll > 0.0) { vec3 gs = normalize(cross(dFdx(vG), dFdy(vG))); if (dot(gs, cameraPosition - vG) < 0.0) gs = -gs; wet = wetAll * (1.0 - dryAt(vG.xz + (up ? vec2(0.0) : gs.xz * 0.9), vG.y)); // under a roof the ground stays dry
+          if (up) { float far = length(cameraPosition - vG); if (wetFall > 0.0 && far < 22.0) wave = rings(vG.xz, wetT) * wetFall * (1.0 - smoothstep(12.0, 22.0, far)); wave += (texture2D(grime, vG.xz * 0.9 + wetT * vec2(0.05, 0.035)).rb - 0.5) * 0.09; } else trickle = smoothstep(0.55, 0.75, texture2D(grime, vec2(gu.x * 0.9, gu.y * 0.05 + wetT * 0.03 * wetFall)).r); }
         float stain = texture2D(grime, gu * 0.017).g, grain = texture2D(grime, gu * ${close ? '2.3' : '0.31'}).r;
-        float puddle = wet > 0.0 && up ? smoothstep(0.49, 0.59, texture2D(grime, vG.xz * 0.023 + 0.2).g * 0.72 + texture2D(grime, vG.xz * 0.12).r * 0.28) : 0.0; if (up) diffuseColor.rgb *= 1.0 - wet * mix(0.34, 0.6, puddle);
+        float puddle = wet > 0.0 && up ? smoothstep(0.49, 0.59, texture2D(grime, vG.xz * 0.023 + 0.2).g * 0.72 + texture2D(grime, vG.xz * 0.12).r * 0.28) : 0.0; if (up) diffuseColor.rgb *= 1.0 - wet * mix(0.34, 0.6, puddle); else diffuseColor.rgb *= 1.0 - wet * (0.14 + 0.16 * trickle);
         diffuseColor.rgb *= (0.85 + 0.27 * stain) * mix(1.0, 0.86 + 0.27 * grain, ${grain.toFixed(2)});
         ${close ? 'diffuseColor.rgb *= 0.84 + 0.32 * grain;' : ''}${close && o.vertexColors ? 'diffuseColor.a = smoothstep(0.3, 0.72, diffuseColor.a + (texture2D(grime, gu * 0.09).r - 0.5) * 0.9 + (stain - 0.5) * 0.5);' : ''}
         ${road ? `{ // worn tarmac: damp patches with sharp edges, paler repairs, a dusty bloom
@@ -83,6 +94,16 @@ const Look = (renderer, lite) => {
     }); m.userData.surface = true;
     m.customProgramCacheKey = () => `surface${grain}${foot}${close}${road}${!!o.vertexColors}${!!relief}`;
     return m;
+  }
+
+  // ---------- open water ---------- ponds and the fountain: slow waves, rain rings, the mirrored campus, and the water's own colour where you look straight down
+  function water(color, { waves = 1 } = {}) {
+    const m = pbr({ color, roughness: 0.03, envMapIntensity: 1 }, (s) => {
+      wetUniforms(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vG;').replace('#include <project_vertex>', '#include <project_vertex>\nvG = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + WATER).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        vec2 wave = ((texture2D(grime, vG.xz * 0.21 + wetT * vec2(0.018, 0.012)).rb + texture2D(grime, vG.zx * 0.34 - wetT * vec2(0.013, 0.021)).br) - 1.0) * ${(0.1 * waves).toFixed(3)}; if (wetFall > 0.0) wave += rings(vG.xz, wetT) * wetFall * 0.5; normal = normalize((viewMatrix * vec4(wave.x, 1.0, wave.y, 0.0)).xyz);`)
+        .replace(mirrorOnly, mirrorOnly + '\n{ vec4 m = mirrorAt(vG, wave * 0.11); radiance = mix(radiance, m.rgb * 1.1, m.a); }');
+    }); m.customProgramCacheKey = () => 'water' + waves; return m;
   }
 
   // ---------- indoor light ----------
@@ -307,5 +328,5 @@ const Look = (renderer, lite) => {
   }
 
   const leaves = () => new THREE.Mesh(crown(low, 26, 0.72), leaves.mat ||= foliage(leafMap));
-  return { leaves, rnd, canvas, texture, surface, indoor, adapt, ground, sunk, fringe, wet, pbr, relief: reliefOf, cutout, foliage, forest, treeline, mix, clamp };
+  return { leaves, rnd, canvas, texture, surface, indoor, adapt, ground, sunk, fringe, wet, water, pbr, relief: reliefOf, cutout, foliage, forest, treeline, mix, clamp };
 };

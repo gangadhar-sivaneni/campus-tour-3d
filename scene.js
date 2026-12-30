@@ -9,7 +9,7 @@ function buildScene(renderer, lite) {
 
   // ---------- sky and light ----------
   scene.fog = new THREE.Fog('#e2e9ea', 220, 1500);
-  const hemi = new THREE.HemisphereLight('#e2ebf3', '#b3a68e', 1.85); scene.add(hemi); // weather.js changes all the light
+  const probe = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((p) => { const l = new THREE.HemisphereLight(); l.position.set(...p); scene.add(l); return l; }); // the soft light of the photographed sky, one light per axis; weather.js fills them in
   const sun = new THREE.DirectionalLight('#ffefd6', 2.9);
   sun.position.set(210, 285, -200); // from the north-east, so the hospital and college fronts are lit
   sun.target.position.set(-30, 0, 40);
@@ -19,7 +19,7 @@ function buildScene(renderer, lite) {
   Object.assign(sun.shadow.camera, { left: -310, right: 310, top: 300, bottom: -300, near: 10, far: 900 });
   sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.35; sun.shadow.radius = 1.6;
   scene.add(sun, sun.target);
-  const horizon = look.treeline(scene), weather = Weather({ renderer, scene, sun, hemi, horizon, look, lite }); weather.set('sun', true);
+  const horizon = look.treeline(scene), weather = Weather({ renderer, scene, sun, probe, horizon, look, lite }); weather.set('sun', true);
 
   // ---------- one instanced box for almost everything with straight edges ----------
   const boxes = { matt: [], glass: [], detail: [], gloss: [], satin: [], glow: [] }; // detail = thin bars, skipped when too far away to see; gloss = polished tops, satin = polished sides, glow = lamps
@@ -709,7 +709,7 @@ function buildScene(renderer, lite) {
     const petal = []; for (let i = 0; i < 46; i++) { const a = (i / 46) * 6.2832, x = Math.cos(a) * (R - 0.62), z = Math.sin(a) * (R - 0.62), front = z > 1.5; if (Math.abs(Math.abs(x) - 4.35) < 0.75 && z < -2.6) continue; if (front && i % 4 === 0) continue; const p = g(x, z), k = (front ? 0.54 : 0.66) + ((i * 7) % 5) * 0.03; hedges.push([...p, k, front ? [1.75, 1.6, 0.55] : i % 3 ? null : [1.25, 1.2, 0.8], 0.16]); if (!front || i % 4 === 1) for (let q = 0; q < 9; q++) { const b = q * 2.4 + i, r = 0.18 + ((q * 5) % 4) * 0.07; petal.push([p[0] + Math.cos(b) * r, 0.5 + k * 0.42 + ((q * 3) % 4) * 0.035, p[1] + Math.sin(b) * r, q % 3]); } } // clipped yellow-green at the front, pink and white flowers elsewhere
     { const m = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.035, 0), matt({}), petal.length), M4 = new THREE.Matrix4(), c = new THREE.Color(); petal.forEach(([x, y, z, k], i) => { m.setMatrixAt(i, M4.makeTranslation(x, y, -z)); m.setColorAt(i, c.set(['#f0c3cd', '#f7ece9', '#e59db0'][k])); }); scene.add(m); }
     // stone-edged basin with four spray pipes, a faux log lying along each long side
-    flat(rect(-2.35, 2.35, 1.25, 3.15), 0.53, matt({ color: '#59605d' })); { const m = flat(rect(-2.2, 2.2, 1.4, 3), 0.55, new THREE.MeshStandardMaterial({ color: '#2f4743', roughness: 0.05, metalness: 0.1, envMapIntensity: 0.95 })); m.receiveShadow = true; }
+    flat(rect(-2.35, 2.35, 1.25, 3.15), 0.53, matt({ color: '#59605d' })); { const m = flat(rect(-2.2, 2.2, 1.4, 3), 0.55, look.water('#26403c', { waves: 1.5 })); m.receiveShadow = true; }
     for (const [x, z, w, t] of [[0, 1.2, 4.9, 0.18], [0, 3.2, 4.9, 0.18], [-2.36, 2.2, 0.18, 1.85], [2.36, 2.2, 0.18, 1.85]]) { const p = g(x, z); box(p[0], 0.5, p[1], w, 0.34, t, W.rot, '#8e8c86'); }
     for (const [x0, x1, z, r, c] of [[-2.9, -0.2, 3.5, 0.15, '#5f5148'], [0.1, 2.8, 3.52, 0.16, '#6a584c']]) { const a = g(x0, z), b = g(x1, z + 0.06), y = lift(0, z) + 0.1; rod([a[0], y, a[1]], [b[0], y, b[1]], r, c, r * 0.88); } for (const x of [-1.6, -0.55, 0.55, 1.6]) { const p = g(x, 2.2); rod([p[0], 0.54, p[1]], [p[0], 0.74, p[1]], 0.028, '#d9dddd'); }
     { const p = g(0, -4.5), y = lift(0, -4.5); box(p[0], y + 0.46, p[1], 2.3, 0.07, 0.46, W.rot, '#e6e4de'); for (const q of [-0.95, 0, 0.95]) { const v = g(q, -4.5), k = g(q, -4.74); box(v[0], y + 0.22, v[1], 0.09, 0.46, 0.4, W.rot, '#d9d7d0'); box(k[0], y + 0.62, k[1], 0.09, 0.8, 0.05, W.rot, '#d9d7d0'); } const k = g(0, -4.7); for (const h of [0.66, 0.82, 0.98]) box(k[0], y + h, k[1], 2.3, 0.11, 0.04, W.rot, '#e6e4de'); } // white slatted bench at the back
@@ -809,15 +809,15 @@ function buildScene(renderer, lite) {
     if (kind === 'block') bench(0, 0, 4, 2); // solid polished platform
     if (kind === 'slab') bench(0, 0, 2.8, 2);
     if (kind === 'ring') { for (const s of [-1, 1]) { bench(0, s * 1.85, 4.2, 0.5); bench(s * 1.85, 0, 0.5, 3.2); } flat([[-1.6, -1.6], [1.6, -1.6], [1.6, 1.6], [-1.6, 1.6]].map(([x, y]) => at(x, y)), 0.3, groundMat('soil')); plants.treeA.push([e, n, 1.15]); }
-    if (kind === 'pool') { // three curved lily pools: black granite sides with upright joints, wide polished rim, pale aqua inside, nearly dry
+    if (kind === 'pool') { // three curved lily pools: black granite sides with upright joints, wide polished rim, pale aqua inside, water a hand below the rim
       const parts = { stone: [], tile: [], water: [] };
       for (const [x0, y0, k, turn] of [[0, 0, 1, 0], [4.7, 1.3, 0.85, 1.2], [1.6, 4.1, 0.8, 2.6]]) {
         const bean = (f, a) => { const x = Math.cos(a) * 2.3 * k * f, y = (Math.sin(a) * 1.25 + Math.cos(a * 2) * 0.42) * k * f; return [x0 + x * Math.cos(turn) - y * Math.sin(turn), y0 + x * Math.sin(turn) + y * Math.cos(turn)]; }, loop = (f) => Array.from({ length: 40 }, (_, i) => new THREE.Vector2(...at(...bean(f, (i / 40) * 6.2832))));
         const rim = (f0, f1, y, h) => { const q = new THREE.Shape(loop(f0)); q.holes.push(new THREE.Path(loop(f1))); return new THREE.ExtrudeGeometry(q, { depth: h, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, y, 0); };
-        parts.stone.push(rim(1, 0.86, 0.08, 0.66)); parts.tile.push(rim(0.859, 0.83, 0.08, 0.65)); parts.water.push(new THREE.ShapeGeometry(new THREE.Shape(loop(0.835))).rotateX(-Math.PI / 2).translate(0, 0.2, 0)); for (let i = 0; i < 44; i++) { const t = (i / 44) * 6.2832, p = at(...bean(1.002, t)), q = at(...bean(1.002, t + 0.01)); box(p[0], 0.4, p[1], 0.016, 0.62, 0.02, Math.atan2(q[1] - p[1], q[0] - p[0]), '#6d747a'); } solids.push(loop(1).filter((_, i) => i % 3 === 0).map((v) => [v.x, v.y]));
+        parts.stone.push(rim(1, 0.86, 0.08, 0.66)); parts.tile.push(rim(0.859, 0.83, 0.08, 0.65)); parts.water.push(new THREE.ShapeGeometry(new THREE.Shape(loop(0.835))).rotateX(-Math.PI / 2).translate(0, 0.5, 0)); for (let i = 0; i < 44; i++) { const t = (i / 44) * 6.2832, p = at(...bean(1.002, t)), q = at(...bean(1.002, t + 0.01)); box(p[0], 0.4, p[1], 0.016, 0.62, 0.02, Math.atan2(q[1] - p[1], q[0] - p[0]), '#6d747a'); } solids.push(loop(1).filter((_, i) => i % 3 === 0).map((v) => [v.x, v.y]));
         for (let i = 0; i < 5; i++) { const p = at(...bean(0.25 + ((i * 37) % 50) / 100, i * 2.4)); disc(p[0], 0.206, p[1], 0.12 + (i % 3) * 0.05, i % 4 ? '#7d8a52' : '#8f8a5a'); }
       }
-      for (const [k, mat] of [['stone', new THREE.MeshStandardMaterial({ color: '#0d1013', roughness: 0.28, envMapIntensity: 0.26 })], ['tile', matt({ color: '#b4d2d0' })], ['water', new THREE.MeshStandardMaterial({ color: '#a9b8a4', roughness: 0.35, envMapIntensity: 0.4 })]]) { const o = new THREE.Mesh(THREE.mergeGeometries(parts[k]), mat); o.castShadow = o.receiveShadow = true; scene.add(o); }
+      for (const [k, mat] of [['stone', new THREE.MeshStandardMaterial({ color: '#0d1013', roughness: 0.28, envMapIntensity: 0.26 })], ['tile', matt({ color: '#b4d2d0' })], ['water', look.water('#5f7f78')]]) { const o = new THREE.Mesh(THREE.mergeGeometries(parts[k]), mat); o.castShadow = o.receiveShadow = true; scene.add(o); }
     }
   }
   { // stainless-steel snack cart
@@ -1050,5 +1050,5 @@ function buildScene(renderer, lite) {
     for (const m of details) m.visible = C.copy(m.boundingSphere.center).distanceTo(camera.position) - m.boundingSphere.radius < (sky ? 230 : 110);
     sortTrees(camera, sky ? 0 : lite ? 32 : 48); main.update(camera, sky);
   }
-  return { scene, solids, heightAt, skin, indoors, open: (p) => built(p, 0) === null, parked, ribbon, centre, update, look, glassMat, weather, sun, stems, sortAll: ([x, y, z]) => sortTrees({ position: { x, y, z: -z }, fov: 60, aspect: 1, getWorldDirection: (v) => v.set(0, 0, 1) }, 48, true) };
+  return { scene, solids, heightAt, skin, indoors, open: (p) => built(p, 0) === null, parked, ribbon, centre, update, look, glassMat, weather, sun, stems, stemsAndLeaves: () => { const l = []; scene.traverse((o) => { if (o.isInstancedMesh && (o.material.alphaTest || o.material.map)) l.push(o); }); return l; }, sortAll: ([x, y, z]) => sortTrees({ position: { x, y, z: -z }, fov: 60, aspect: 1, getWorldDirection: (v) => v.set(0, 0, 1) }, 48, true) };
 }
