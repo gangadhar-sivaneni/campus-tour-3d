@@ -25,7 +25,7 @@ const Grass = ({ campus, look, lite }) => {
       const across = Math.sqrt(Math.max(0, R * R - ((i + 0.5) * STEP - x) ** 2)), a = Math.floor((z - across) / STEP), b = Math.ceil((z + across) / STEP);
       for (let j = a; j <= b; j++) {
         const key = i * 1e5 + j; let t = cells.get(key); if (t === undefined) { // where a tuft stands never changes, so everybody sees the same grass
-          const e = (i + chance(i, j, 1)) * STEP, q = (j + chance(i, j, 2)) * STEP, kind = grows(e, q); t = null; if (kind && (kind > 200 || chance(i, j, 3) < (kind > 110 ? 0.34 : 0.09))) { const y = campus.heightAt([e, q], 0); if (Math.abs(y) < 0.3 && !campus.indoors([e, q], 0)) t = { e, q, y: y + campus.skin([e, q], y) - 0.012, dry: kind < 200, a: chance(i, j, 4) * 6.28, s: 0.7 + chance(i, j, 5) * 0.6, v: chance(i, j, 6) }; } }
+          const e = (i + chance(i, j, 1)) * STEP, q = (j + chance(i, j, 2)) * STEP, kind = grows(e, q); t = null; if (kind && (kind > 200 || chance(i, j, 3) < (kind > 110 ? 0.34 : 0.09))) { const y = campus.heightAt([e, q], 0); if (Math.abs(y) < 0.3 && campus.open([e, q])) t = { e, q, y: y + campus.skin([e, q], y) - 0.012, dry: kind < 200, a: chance(i, j, 4) * 6.28, s: 0.7 + chance(i, j, 5) * 0.6, v: chance(i, j, 6) }; } }
         next.set(key, t); if (!t || k >= MAX) continue; const h = t.dry ? 0.24 * t.s : 0.115 * t.s, d = t.dry ? 0.3 : 0.34;
         M.makeRotationY(t.a).multiply(T.makeScale(d, h, d)).setPosition(t.e, t.y, -t.q).toArray(place, k * 16); (t.dry ? C.setRGB(0.4 + t.v * 0.2, 0.36 + t.v * 0.15, 0.15) : C.setRGB(0.19 + t.v * 0.12, 0.4 + t.v * 0.13, 0.085)).toArray(tint, k++ * 3);
       }

@@ -1,10 +1,10 @@
 // The game: your student, the camera, vehicles, other players and the connection. The sports themselves are in sports.js, their rules in room.js.
 (() => {
-  const $ = (id) => document.getElementById(id), view = $('view'), { RIDES, SAY } = Play, { inside } = Route;
+  const $ = (id) => document.getElementById(id), view = $('view'), { RIDES, SAY } = Play, { inside, dist, closestOnSegment } = Route;
   let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: view, antialias: true, powerPreference: 'high-performance' }); } catch { $('fail').style.display = 'grid'; return; }
   const touch = matchMedia('(pointer: coarse)').matches, lite = touch || innerWidth < 760; let ratio = Math.min(devicePixelRatio, lite ? 1.5 : 1.75); renderer.setPixelRatio(ratio);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1;
-  const campus = Walk.arena({ ...buildScene(renderer, lite), bounds: CAMPUS.bounds }), rooms = {}, scene = campus.scene, people = People(64, campus.look.pbr), A = people.A, camera = new THREE.PerspectiveCamera(64, 1, 0.12, 2600);
+  const built = buildScene(renderer, lite), campus = Walk.arena({ ...built, bounds: CAMPUS.bounds }, built.parked.map((p) => p.solid)), rooms = {}, scene = campus.scene, people = People(64, campus.look.pbr), A = people.A, camera = new THREE.PerspectiveCamera(64, 1, 0.12, 2600);
   for (const p of campus.parked) p.set.a.castShadow = false; // vehicles can move, and the sun's shadows are drawn only once
   const casters = () => [...people.group.children.filter((m) => m.castShadow || m.caster), ...[...cars.values()].map((c) => c.body), ...sports.casters], grass = Grass({ campus, look: campus.look, lite }), shadows = Shadows({ renderer, campus, movers: casters, lite }); for (const m of people.group.children) m.caster = m.castShadow;
   scene.add(people.group); if (touch) document.body.classList.add('touch');
@@ -81,7 +81,7 @@
     for (let i = 0; i < n; i++) {
       let x = c.x + (sx * v * dt) / n, z = c.z + (sz * v * dt) / n; const reach = k.len - k.wide;
       for (const o of k.len > 3 ? [reach, 0, -reach] : [reach, -reach]) { const q = [x + sx * o, z + sz * o], p = Walk.pushOut(campus, q, me.f, k.wide); const dx = p[0] - q[0], dz = p[1] - q[1]; x += dx; z += dz; if (Math.abs(o) > 0.2 && (dx || dz)) c.h += clamp(((dx * sz - dz * sx) / o) * 0.5, -0.05, 0.05); }
-      const f = campus.heightAt([x + sx * k.len * Math.sign(v), z + sz * k.len * Math.sign(v)], me.f), g = campus.heightAt([x, z], me.f); if (Math.abs(f - me.f) > 0.32 || Math.abs(g - me.f) > 0.32 || campus.indoors([x, z], me.f)) { if (Math.abs(v) > 3) sound.thud(); v *= -0.15; break; } // steps, terraces and lobbies are for walking
+      const f = campus.heightAt([x + sx * k.len * Math.sign(v), z + sz * k.len * Math.sign(v)], me.f), g = campus.heightAt([x, z], me.f); if (Math.abs(f - me.f) > 0.32 || Math.abs(g - me.f) > 0.32 || !campus.open([x, z]) || !campus.open([x + sx * k.len * Math.sign(v), z + sz * k.len * Math.sign(v)])) { if (Math.abs(v) > 3) sound.thud(); v *= -0.15; break; } // steps, terraces and lobbies are for walking
       moved += (x - c.x) * sx + (z - c.z) * sz; c.x = x; c.z = z; me.f = g;
     }
     const real = dt ? moved / dt : 0; if (Math.abs(v) > 4 && Math.abs(real) < Math.abs(v) * 0.6) { sound.thud(); shake = 0.25; } me.sp = Math.abs(real) < Math.abs(v) ? real + (v - real) * 0.3 : v; me.x = c.x; me.z = c.z; me.h = c.h; me.s = me.sp;
@@ -115,15 +115,18 @@
   const use = () => { near.n = 0; if (offer) offer.fn(); }; $('prompt').onclick = () => { use(); view.focus({ preventScroll: true }); };
 
   // ---------- camera ----------
-  const pivot = new THREE.Vector3(), dir = new THREE.Vector3(), seen = new THREE.Vector3(1e9), seenD = new THREE.Vector3(); let back = 3.4;
-  const blockedAt = (x, z, inn) => world.solids.some((s, i) => (inn || s.tall) && x > world.limits[i][0] && x < world.limits[i][2] && z > world.limits[i][1] && z < world.limits[i][3] && !(s.band && (me.f < s.band[0] || me.f > s.band[1])) && inside([x, z], s));
+  const stemBox = campus.stems.map(Walk.limit), pivot = new THREE.Vector3(), dir = new THREE.Vector3(), seen = new THREE.Vector3(1e9), seenD = new THREE.Vector3(); let back = 3.4;
+  const hulls = CAMPUS.buildings.map((b) => ({ s: b.poly, box: Walk.limit(b.poly), from: (b.lift || 0) + b.fh * (b.gap?.floors || 1) - 0.35, to: (b.lift || 0) + b.fh * b.floors + 1 })); // upper floors that stand out over the ground floor
+  const touches = (s, b, x, z, pad) => x > b[0] && x < b[2] && z > b[1] && z < b[3] && (inside([x, z], s) || s.some((v, k) => dist([x, z], closestOnSegment([x, z], v, s[(k + 1) % s.length])) < pad));
+  const blockedAt = (x, y, z, inn, pad = 0.28) => world.near(x, z).some((i) => { const s = world.solids[i]; return (inn || s.tall) && !(s.band && (me.f < s.band[0] || me.f > s.band[1])) && touches(s, world.limits[i], x, z, inn ? 0.14 : pad); }) || (!inn && hulls.some((h) => y > h.from && y < h.to && touches(h.s, h.box, x, z, pad))); // pad: the picture is wider than the camera, so it keeps this far from every wall
   function follow(dt) {
     const c = me.v !== null && cars.get(me.v), k = c && kindOf(me.v), shot = sports.camera(); if (shot) { const q = 1 - Math.exp(-dt * (shot.snap ? 99 : 7)); camera.position.lerp(shot.from, q); pivot.lerp(shot.to, shot.snap ? 1 : 1 - Math.exp(-dt * 9)); camera.lookAt(pivot); return; }
     if (c && clock - looked > 1.4) { me.yaw += turn(c.h - me.yaw) * (1 - Math.exp(-dt * 3.2)); me.tilt += (-0.14 - me.tilt) * Math.min(1, dt * 2); }
     const want = c ? (k.open ? 4.4 : k.len * 1.7 + 3) : sports.wide() ? 5.6 : touch ? 3.9 : 3.5, up = c ? (k.open ? 1.6 : k.len > 4 ? 3 : 1.75) : sports.wide() ? 2.1 : 1.5, side = c ? 0 : 0.38, sy = Math.sin(me.yaw), cy = Math.cos(me.yaw), ct = Math.cos(me.tilt), st = Math.sin(me.tilt), inn = me.w || (world.indoors && world.indoors([me.x, me.z], me.f));
-    let px = me.x + cy * side, pz = me.z - sy * side; if (!me.w && blockedAt(px, pz, inn)) { px = me.x; pz = me.z; } pivot.set(px, me.y + up, -pz);
-    let d = 0.4; for (; d < want; d += 0.2) { const x = px - sy * ct * (d + 0.25), z = pz - cy * ct * (d + 0.25); if (me.w ? x < world.bounds[0] || x > world.bounds[2] || z < world.bounds[1] || z > world.bounds[3] : blockedAt(x, z, inn)) break; } d = Math.min(d, want); back = d < back ? d : back + (d - back) * (1 - Math.exp(-dt * 4));
-    camera.position.set(px - sy * ct * back, me.y + up - st * back, -(pz - cy * ct * back)); const low = floorAt(camera.position.x, -camera.position.z, me.f)[1] + 0.25; if (camera.position.y < low) camera.position.y = low; if (inn) camera.position.y = Math.min(camera.position.y, me.f + 2.5);
+    let px = me.x + cy * side, pz = me.z - sy * side; if (!me.w && blockedAt(px, me.y + up, pz, inn)) { px = me.x; pz = me.z; } pivot.set(px, me.y + up, -pz);
+    let d = 0.02; for (; d < want; d += 0.15) { const x = px - sy * ct * (d + 0.15), z = pz - cy * ct * (d + 0.15); if (me.w ? x < world.bounds[0] || x > world.bounds[2] || z < world.bounds[1] || z > world.bounds[3] : blockedAt(x, me.y + up - st * (d + 0.15), z, inn)) break; } d = Math.min(d, want); back = d < back ? d : back + (d - back) * (1 - Math.exp(-dt * 4));
+    camera.position.set(px - sy * ct * back, me.y + up - st * back, -(pz - cy * ct * back));
+    if (!me.w) for (const [i, s] of campus.stems.entries()) { const b = stemBox[i], x = camera.position.x, z = -camera.position.z; if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) continue; const m = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], r = (b[2] - b[0]) / 2 - 1 + 0.24, l = dist([x, z], m) || 0.01; if (l < r) { camera.position.x = m[0] + ((x - m[0]) / l) * r; camera.position.z = -(m[1] + ((z - m[1]) / l) * r); } } // slide round a trunk instead of looking out of it const low = floorAt(camera.position.x, -camera.position.z, me.f)[1] + 0.25; if (camera.position.y < low) camera.position.y = low; if (inn) camera.position.y = Math.min(camera.position.y, me.f + 2.5);
     if (shake > 0) { shake -= dt; camera.position.y += Math.sin(clock * 70) * shake * 0.12; } dir.set(sy * ct, st, -cy * ct); camera.lookAt(pivot.x + dir.x * 8, pivot.y + dir.y * 8, pivot.z + dir.z * 8);
   }
 
@@ -185,7 +188,7 @@
   campus.weather.onThunder = sound.thunder;
   const muteText = () => { $('mute').textContent = sound.on ? 'Turn sound off' : 'Turn sound on'; }; $('mute').onclick = () => { sound.toggle(); muteText(); }; muteText();
 
-  const sports = Sports({ scene, camera, pbr: campus.look.pbr, people, me, net, who, nameOf, others, sound, note, setAct, goTo, floorAt: (x, z) => campus.heightAt([x, z], 0) + campus.skin([x, z], 0), input, clock: () => clock, touch, cars, closePanels, view, holding: () => holding });
+  const sports = Sports({ scene, camera, solid: (s) => { campus.loose.push(campus.solids.push(s) - 1); campus.limits.push(Walk.limit(s)); }, pbr: campus.look.pbr, people, me, net, who, nameOf, others, sound, note, setAct, goTo, floorAt: (x, z) => campus.heightAt([x, z], 0) + campus.skin([x, z], 0), input, clock: () => clock, touch, cars, closePanels, view, holding: () => holding });
 
   // ---------- start screen ----------
   const swatches = { skin: 'Skin', hair: 'Hair', shirt: 'Shirt', pants: 'Trousers', bag: 'Bag' };
@@ -209,7 +212,7 @@
     smooth(dt); for (const o of others.values()) o.at += dt; placeCars(dt); sports.update(dt); prompt();
     if (playing) follow(dt); else { const a = 2.6, r = 3.1; camera.position.set(me.x + Math.sin(a) * r, me.y + 1.45, -(me.z + Math.cos(a) * r)); camera.lookAt(me.x, me.y + 1.02, -me.z); }
     for (const o of everyone()) if (o.v === null) o.ph += (Math.abs(o.s) * TAU * dt) / (1.15 + 0.26 * Math.abs(o.s));
-    if (frame % 2 === 0 || !me.w) people.draw([...everyone().filter((o) => o.w === me.w && o.y > -40).map((o) => (o.v !== null && o.seat ? Object.assign(o.shown ||= {}, o.seat, { look: o.look, col: o === me ? null : o.shown?.col, at: 0, s: 0, ph: 0 }) : o)), ...(me.w ? [] : sports.bots())], clock); sports.held();
+    if (frame % 2 === 0 || !me.w) people.draw([...everyone().filter((o) => o.w === me.w && o.y > -40 && !(o === me && playing && back < 0.75 && !sports.camera())).map((o) => (o.v !== null && o.seat ? Object.assign(o.shown ||= {}, o.seat, { look: o.look, col: o === me ? null : o.shown?.col, at: 0, s: 0, ph: 0 }) : o)), ...(me.w ? [] : sports.bots())], clock); sports.held();
     { const c = camera.position, inn = !me.w && campus.indoors([c.x, -c.z], me.f); campus.weather.tick(dt, camera, { ground: (x, z) => (campus.indoors([x, z], me.f) ? null : floorAt(x, z, me.f)[1]), inside: inn, off: !!me.w }); sound.rain((campus.weather.fall || 0) * (me.w ? 0.3 : inn ? 0.5 : 1)); }
     sound.engine(me.sp, me.v !== null ? kindOf(me.v) : null);
     if (world === campus && !first) { camera.getWorldDirection(dir); if (seen.distanceToSquared(camera.position) > 2.5 || seenD.distanceToSquared(dir) > 0.006) { seen.copy(camera.position); seenD.copy(dir); campus.update(camera, false); } }

@@ -72,7 +72,9 @@ function buildScene(renderer, lite) {
     }
   }
   const pipes = {}; // colour -> round bars from a to b, each point [east, up, north]
+  const bars = [], shapes = []; // everything that is not a box, kept so that it can be made solid below
   function rod(a, b, r, color, r2 = r) {
+    bars.push([a, b, Math.max(r, r2)]);
     const p = new THREE.Vector3(a[0], a[1], -a[2]), q = new THREE.Vector3(b[0], b[1], -b[2]), g = new THREE.CylinderGeometry(r2, r, p.distanceTo(q), r > 0.08 ? 12 : 6, 1, true);
     g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, q.clone().sub(p).normalize())); g.translate(...p.lerp(q, 0.5).toArray()); (pipes[color] ||= []).push(g);
   }
@@ -170,24 +172,29 @@ function buildScene(renderer, lite) {
   for (const [kind, f] of Object.entries(frays)) { const g = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', f.pos, 3], ['uv', f.uv, 2], ['color', f.col, 4]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); g.setAttribute('normal', new THREE.Float32BufferAttribute(f.pos.map((_, i) => +(i % 3 === 1)), 3)); const m = new THREE.Mesh(g, look.fringe(kind)); m.material.side = THREE.DoubleSide; m.receiveShadow = true; scene.add(m); }
   CAMPUS.paths.forEach((p, i) => { if (p.kind !== 'none' && !sunkPaths.includes(p)) ribbon(p.pts, p.w, layer[p.kind] + i * 0.0005, groundMat(p.kind)); });
 
-  const kerbed = []; // where kerb stones stand
-  // black and white kerb stones, as seen along the hospital garden and the college front
-  function kerb(pts, closed) {
-    const line = closed ? [...pts, pts[0]] : pts; let k = 0;
-    for (let i = 1; i < line.length; i++) {
-      const [a, b] = [line[i - 1], line[i]], L = dist(a, b), r = Math.atan2(b[1] - a[1], b[0] - a[0]);
-      for (let s = 0.5; s < L; s += 1) kerbed.push([a[0] + Math.cos(r) * s, a[1] + Math.sin(r) * s]), box(a[0] + Math.cos(r) * s, 0.09, a[1] + Math.sin(r) * s, 0.97, 0.3, 0.2, r, k++ % 2 ? '#33383e' : '#d6d3c9');
-    }
+  // ---------- kerbs ---------- black and white stones, as seen along the hospital garden and the college front
+  // One unbroken row: stones share their end faces, corners are mitred, and a second row is never laid beside one that is there already.
+  const kerbed = [], kerbPos = [], kerbCol = [], kerbCells = new Map(), KW = 0.1; // kerbed = where stones stand
+  function kerbRow(pts, { closed = false, base = () => 0.09, skip = () => false, len = 0.95, dark = '#33383e', light = '#d6d3c9' } = {}) {
+    pts = pts.filter((p, i) => !i || dist(p, pts[i - 1]) > 0.05); if (closed && dist(pts[0], pts.at(-1)) < 0.05) pts.pop(); const n = pts.length, own = kerbed.length, at = (i) => pts[(i + n) % n], dirs = pts.map((p, i) => { const q = at(i + 1), L = dist(p, q) || 1; return [(q[0] - p[0]) / L, (q[1] - p[1]) / L]; });
+    const side = (i) => { const a = closed || i > 0 ? dirs[(i - 1 + n) % n] : dirs[i], b = closed || i < n - 1 ? dirs[i % n] : dirs[i - 1], m = [-(a[1] + b[1]), a[0] + b[0]], l = Math.hypot(...m) || 1, k = Math.min(2.2, 1 / Math.max(0.3, (-a[1] * m[0] + a[0] * m[1]) / l)); return [(m[0] / l) * k, (m[1] / l) * k]; }; // across the row, longer at a corner so both sides meet
+    const cuts = []; let run = 0; for (let i = 0; i < (closed ? n : n - 1); i++) { const a = at(i), b = at(i + 1), L = dist(a, b), sa = side(i), sb = side(closed ? (i + 1) % n : i + 1), nn = [-dirs[i][1], dirs[i][0]], count = Math.max(1, Math.round(L / len)); for (let k = 0; k < count; k++) { const f = k / count, g = (k + 1) / count, P = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; cuts.push([P(f), k ? nn : sa, P(g), k === count - 1 ? sb : nn, run++, i]); } }
+    const c = new THREE.Color(), prof = [[-1, -0.15], [-1, 0.12], [-0.8, 0.15], [0.8, 0.15], [1, 0.12], [1, -0.15]], show = cuts.map(([p, , q, , , i]) => { const m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; return !skip(m, i) && !kerbed.slice(0, own).some((k) => Math.abs(k[0] - m[0]) < 0.62 && Math.abs(k[1] - m[1]) < 0.62); });
+    for (let i = 0; i < cuts.length; i++) if (show[i] && !show[i - 1]) { let j = i; while (show[j + 1]) j++; if (j - i < 2 && !(closed && (i === 0 || j === cuts.length - 1))) for (let k = i; k <= j; k++) show[k] = false; i = j; } // no odd stone or two left over between openings
+    cuts.forEach(([p, u, q, w, k], i) => {
+      if (!show[i]) return; const m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], y = base(m), V = ([s, h], o, v) => [o[0] + v[0] * s * KW, y + h, -(o[1] + v[1] * s * KW)], put = (...t) => { for (const v of t) kerbPos.push(...v); c.set(k % 2 ? dark : light); for (let j = 0; j < t.length; j++) kerbCol.push(c.r, c.g, c.b); };
+      for (let j = 0; j < 5; j++) { const [A, B, C, D] = [V(prof[j], p, u), V(prof[j], q, w), V(prof[j + 1], q, w), V(prof[j + 1], p, u)]; put(A, C, B, A, D, C); }
+      for (const [o, v, open, flip] of [[p, u, closed ? !show[(i - 1 + cuts.length) % cuts.length] : !show[i - 1], 0], [q, w, closed ? !show[(i + 1) % cuts.length] : !show[i + 1], 1]]) if (open) for (let j = 1; j < 5; j++) { const t = [V(prof[0], o, v), V(prof[j], o, v), V(prof[j + 1], o, v)]; put(...(flip ? t : t.reverse())); } // end faces only where a row ends
+      kerbed.push(m); const key = `${Math.floor(m[0] / 2)},${Math.floor(m[1] / 2)}`; (kerbCells.get(key) || kerbCells.set(key, []).get(key)).push([p, q, y + 0.15]);
+    });
   }
+  const kerbTop = (p) => { let y = null; const i = Math.floor(p[0] / 2), j = Math.floor(p[1] / 2); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const [u, v, h] of kerbCells.get(`${i + a},${j + b}`) || []) if (dist(p, closestOnSegment(p, u, v)) < 0.17) y = Math.max(y ?? -9, h); return y; }; // you step onto a kerb, not through it
+  const kerb = (pts, closed) => kerbRow(pts, { closed });
   function roadKerbs(road) { // both edges of a road, left open wherever another path joins
-    for (let i = 1; i < road.pts.length; i++) {
-      const [a, b] = [road.pts[i - 1], road.pts[i]], L = dist(a, b), r = Math.atan2(b[1] - a[1], b[0] - a[0]), n = norm(a, b);
-      for (const s of road.edge ? [1] : [-1, 1]) for (let d = 0.45, k = 0; d < L; d += 0.9, k++) {
-        const p = [a[0] + Math.cos(r) * d + n[0] * s * (road.w / 2 + 0.1), a[1] + Math.sin(r) * d + n[1] * s * (road.w / 2 + 0.1)];
-        if (CAMPUS.paths.some((q) => q.pts.some((v, j) => j && !(q === road && j === i) && dist(p, closestOnSegment(p, q.pts[j - 1], v)) < Math.max(q.w, 3) / 2 + (q === road ? 0 : 0.35)))) continue;
-        if (dist(p, CAMPUS.fountain.at) < CAMPUS.fountain.r + 0.6 || CAMPUS.ground.some((g) => (g.kind === 'stamp' || (!road.edge && g.kind === 'asphalt')) && inside(p, g.poly))) continue;
-        kerbed.push(p); box(p[0], bed(p) + 0.08, p[1], 0.88, 0.3, 0.2, r, k % 2 ? '#33383e' : '#c9c5b9');
-      }
+    const off = road.w / 2 + 0.1, P = road.pts.filter((p, i) => !i || dist(p, road.pts[i - 1]) > 0.05), loop = !!road.edge; if (loop && dist(P[0], P.at(-1)) < 0.05) P.pop(); const n = P.length;
+    for (const s of road.edge ? [1] : [-1, 1]) {
+      const line = P.map((p, i) => { const a = loop || i ? norm(P[(i - 1 + n) % n], p) : norm(p, P[1]), b = loop || i < n - 1 ? norm(p, P[(i + 1) % n]) : a, m = [a[0] + b[0], a[1] + b[1]], l = Math.hypot(...m) || 1, k = off / Math.max(0.35, (a[0] * m[0] + a[1] * m[1]) / l); return [p[0] + (m[0] / l) * s * k, p[1] + (m[1] / l) * s * k]; });
+      kerbRow(line, { closed: loop, len: 0.9, light: '#c9c5b9', base: (p) => bed(p) + 0.08, skip: (p, i) => CAMPUS.paths.some((q) => q.pts.some((v, j) => j && !(q === road && Math.abs(j - 1 - i) < 2) && dist(p, closestOnSegment(p, q.pts[j - 1], v)) < Math.max(q.w, 3) / 2 + (q === road ? 0 : 0.35))) || dist(p, CAMPUS.fountain.at) < CAMPUS.fountain.r + 0.6 || CAMPUS.ground.some((g) => (g.kind === 'stamp' || (!road.edge && g.kind === 'asphalt')) && inside(p, g.poly)) });
     }
   }
   const yards = CAMPUS.ground.filter((g) => g.kind === 'asphalt'); // open tarmac is kerbed along its own outline
@@ -349,14 +356,17 @@ function buildScene(renderer, lite) {
       // east part
       fins(1, 7.4, F + 0.7, F * 3 - 0.2, 9); niche(10.3, F * 1.5, 3.2, 1.1, 1); niche(10.3, F * 2.45, 3.2, 1.1, 0); fins(13.4, S - 5.2, F + 0.7, F * 3 - 0.2, 7);
       for (let u = 2; u < S - 5; u += 2.9) windowAt(W, u + 0.3, 2.1, 1.5, 1.4, { frame: '#a98a63', glass: '#33423f', shade: edge, bars: 1 });
-      // stairway into the building
-      W.put(S, 3.9, 0.04, 8.8, 5, 0.1, '#6f6a60'); W.put(S, 3.2, 0.1, 4.6, 3.4, 0.08, '#23282a', 'glass'); W.put(S, 6.35, 1, 9.2, 0.3, 2, wall);
-      for (const q of [-1, 1]) { for (let i = 0; i < 10; i++) W.put(S + q * 4.4, 0.18 + i * 0.075, 2.38 - i * 0.21, 0.4, 0.36 + i * 0.15, 0.24, wall); solids.push(W.area(S + q * 4.4 - 0.2, S + q * 4.4 + 0.2, 0, 2.5)); } for (let u = 1.5; u < S - 5; u += 0.95) hedges.push([...W.at(u, 0.75), 0.46 + ((u * 7) % 3) * 0.05, [1.35, 1.3, 0.6], 0.05]); // side walls of the steps
-      W.put(S, 5.35, 0.12, 8.4, 1.1, 0.08, '#efe3d4'); W.text('MARRI BALREDDY LIBRARY', S, 5.3, 0.2, 5.6, 0.62, { fg: '#8c1f1c' }); for (const [x, w, c] of [[-3.45, 1.7, '#e3c04a'], [3.45, 1.7, '#e3c04a'], [-2.75, 0.5, '#1f66a8'], [2.75, 0.5, '#1f66a8']]) { W.put(S + x, 3.15, 0.14, w, 2.7, 0.1, c); W.put(S + x, 3.2, 0.21, w * 0.4, 0.5, 0.04, '#efe3d4'); }
-      for (const q of [0.45, 1.05, 1.65]) W.put(S, 6.17, q, 8.4, 0.08, 0.22, '#86b83c'); W.put(S, 5.95, 1.75, 2.5, 0.36, 0.04, '#5fae52'); W.text('Library and Information Centre', S, 5.95, 1.79, 2.4, 0.32, { fg: '#f3ec8a' }); for (const s of [-1, 1]) for (let i = 0; i < 6; i++) W.put(S + s * 4.18, 3 + ((i * 7) % 5) * 0.55, 0.35 + i * 0.24, 0.03, 0.07, 0.4, '#9cc653');
-      for (const s of [-1, 1]) W.put(S + s * 4.4, 3.2, 0.9, 0.4, 6.4, 1.8, wall);
-      for (let i = 0; i < 10; i++) W.put(S, 0.075 + i * 0.15, (2.5 - i * 0.21) / 2, 8.4, 0.15, 2.5 - i * 0.21, i % 2 ? '#8b8a85' : '#7d7c78');
-      for (const x of [-1.6, 1.6]) for (let i = 0; i < 9; i++) { W.put(S + x, 0.75 + i * 0.15 + 0.3, 2.36 - i * 0.21, 0.05, 1, 0.05, '#cfd4d6'); for (let q = 0; q < 6; q++) W.put(S + x, 1.47 + (i + q / 6) * 0.15, 2.36 - (i + q / 6) * 0.21, 0.06, 0.07, 0.09, '#dfe3e5'); }
+      // the library entrance, from youtu.be/kIQ7lQBwMzY at 2:50-2:59: a recess two floors high, four wide granite steps from the road to a landing, then a tall flight with steel rails
+      const step = (u, y, d, w, h, t, tread = '#5d6366') => { W.put(u, y / 2, d, w, y, t, '#43494d', 'satin'); W.put(u, y - 0.012, d, w, 0.03, t, tread, 'satin'); W.put(u, y - 0.02, d + t / 2 - 0.02, w + 0.02, 0.045, 0.05, '#23282b'); };
+      for (let i = 0; i < 4; i++) step(S + 0.1, 0.15 * (i + 1), i < 3 ? 2.125 - i * 0.35 : -2.775, 9.8, 0, i < 3 ? 0.35 : 8.05); // bottom steps, the fourth is the landing that runs to the back
+      for (let i = 0; i < 14; i++) step(S - 1.9, 0.6 + 0.16 * (i + 1), i < 13 ? -0.55 - i * 0.3 : -5.55, 5.4, 0, i < 13 ? 0.3 : 2.5, '#6e7275'); // the flight, and the floor in front of the doors
+      W.put(S + 0.86, 1.35, -3.6, 0.12, 2.7, 6.3, '#d8cbbd'); for (const x of [-4.05, -2.3]) { for (const [y, r] of [[0.95, 0.05], [0.5, 0.03]]) { const a = W.at(S + x, -0.3), b = W.at(S + x, -4.6); rod([a[0], 0.6 + y, a[1]], [b[0], 2.84 + y, b[1]], r * 0.7, '#cfd4d6'); } for (let i = 0; i < 6; i++) { const d = -0.3 - i * 0.86, y = 0.6 + (i * 2.24) / 5, p = W.at(S + x, d); rod([p[0], y, p[1]], [p[0], y + 0.95, p[1]], 0.03, '#cfd4d6'); } }
+      { const a = W.at(S + 0.86, -4.5), b = W.at(S + 0.86, -6.7); for (const y of [3.35, 3.75]) rod([a[0], y, a[1]], [b[0], y, b[1]], 0.025, '#cfd4d6'); } // rail at the edge of the upper floor
+      { const E = wallTools(W.at(S - 4.6, -6.8), W.at(S - 4.6, 0), -1); E.put(5.05, 3.75, 0.03, 2.9, 0.44, 0.05, '#c3242b'); E.text('LIBRARY & INFORMATION CENTER', 5.05, 3.75, 0.07, 2.75, 0.34, { fg: '#fbeeee' }); E.put(3.4, 0.68, 0.02, 6.8, 0.16, 0.04, '#23282b'); } // red board on the side wall
+      W.put(S, 7.32, -3.4, 9.2, 0.14, 6.8, wall); for (const d of [-1, -2.6, -4.2]) W.put(S, 7.2, d, 8.8, 0.08, 0.24, '#86b83c');
+      W.put(S - 1.9, 4.25, -6.74, 5.2, 2.75, 0.08, '#23343a', 'glass'); for (const x of [-4.5, -3.2, -1.9, -0.6, 0.7]) W.put(S + x, 4.25, -6.7, 0.07, 2.8, 0.08, '#c9cdd0'); W.put(S - 1.9, 4.05, -6.66, 0.1, 0.5, 0.06, '#e2e6e8'); W.put(S, 6.3, -6.72, 8.4, 0.95, 0.08, '#efe3d4'); W.text('MARRI BALREDDY LIBRARY', S - 0.9, 6.3, -6.66, 5.6, 0.6, { fg: '#8c1f1c' });
+      W.put(S + 2.8, 1.9, -6.72, 2.2, 2.6, 0.08, '#24343d', 'glass'); // glass door of the Innovation Centre at landing level
+      for (let u = 1.5; u < S - 5; u += 0.95) hedges.push([...W.at(u, 0.75), 0.46 + ((u * 7) % 3) * 0.05, [1.35, 1.3, 0.6], 0.05]); for (let u = 3.7; u < S - 5; u += 2.9) { W.put(u, 3.15, 0.86, 0.85, 0.62, 0.34, '#e8e8e4'); W.put(u - 0.1, 3.15, 1.04, 0.46, 0.46, 0.02, '#5a5f62'); W.put(u, 2.8, 0.8, 0.8, 0.05, 0.4, '#4b4f52'); } // hedge and the row of air conditioners
       // top floor: open terrace behind cream frames
       W.put(L / 2, F * 3.5, 0.05, L, F - 0.2, 0.1, '#45474a');
       for (let u = 1.6; u < L - 1; u += 3.3) { for (const y of [F * 3 + 0.9, H - 0.2]) W.put(u, y, 0.55, 2.9, 0.3, 0.9, '#ecd7ae'); for (const s of [-1, 1]) W.put(u + s * 1.4, F * 3.5 + 0.35, 0.55, 0.25, F - 1, 0.9, '#ecd7ae'); }
@@ -555,7 +565,7 @@ function buildScene(renderer, lite) {
   const tpStair = wallTools([-135.4, -206.2], [-132, -206.2], 1); // foot of the Training & Placement stair
   function cyl(e, y, n, rad, h, color, top = rad) {
     const m = new THREE.Mesh(new THREE.CylinderGeometry(top, rad, h, 18), matt({ color }));
-    m.position.set(e, y, -n); m.castShadow = m.receiveShadow = true; scene.add(m); return m;
+    m.position.set(e, y, -n); m.castShadow = m.receiveShadow = true; scene.add(m); shapes.push(m); return m;
   }
 
   // Hospital porch: wide canopy on round pink columns, steps, granite ramps with steel rails, glass doors
@@ -617,7 +627,7 @@ function buildScene(renderer, lite) {
     flat(Array.from({ length: 26 }, (_, i) => { const t = (i / 26) * 6.2832, k = 1 + 0.12 * Math.sin(t * 3 + 1); return at(Math.cos(t) * 2.5 * k, Math.sin(t) * 14 * k); }), 0.121, groundMat('dust')); flat(q(-1.5, 1.5, -11.2, 11.2), 0.127, groundMat('path'));
     for (const s of [-1, 1]) { for (const [x0, x1, y0, y1] of [[-1.5, 1.5, 8.8, 8.86], [-1.4, 1.4, 10.03, 10.09], [-1.35, -1.29, 8.8, 11], [1.29, 1.35, 8.8, 11]]) flat(q(x0, x1, y0 * s, y1 * s), 0.133, mats.line ||= matt({ color: '#f3efe6', side: THREE.DoubleSide })); for (const x of [-0.11, 0, 0.11]) { const v = at(x, 10.06 * s); rod([v[0], 0, v[1]], [v[0], 0.71, v[1]], 0.019, '#e6cf9d'); } }
   }
-  const put3 = (g, color, e, y, n, o = {}) => { const m = new THREE.Mesh(g, o.mat || matt({ color })); m.position.set(e, y, -n); if (o.rot) m.rotation.set(...o.rot); if (o.scale) m.scale.set(...o.scale); m.castShadow = m.receiveShadow = true; scene.add(m); return m; };
+  const put3 = (g, color, e, y, n, o = {}) => { const m = new THREE.Mesh(g, o.mat || matt({ color })); m.position.set(e, y, -n); if (o.rot) m.rotation.set(...o.rot); if (o.scale) m.scale.set(...o.scale); m.castShadow = m.receiveShadow = true; scene.add(m); shapes.push(m); return m; };
 
   // ---------- compound wall ----------
   const razor = cutMat(256, 128, (g) => { g.lineWidth = 3; for (let i = -1; i < 6; i++) for (const d of [0, 24]) { g.strokeStyle = d ? '#6f767a' : '#9ba2a5'; g.beginPath(); g.ellipse(i * 51.2 + 26 + d, 64, 34, 58, 0.18, 0, 7); g.stroke(); } g.fillStyle = '#b4babd'; for (let i = 0; i < 90; i++) { const a = rnd() * 6.283, x = ((rnd() * 5) | 0) * 51.2 + 26; g.fillRect((x + Math.cos(a) * 34 + 256) % 256, 64 + Math.sin(a) * 58, 7, 3); } }, true);
@@ -717,7 +727,7 @@ function buildScene(renderer, lite) {
     for (const [x0, x1, d] of [[-17, -11.4, 5.2], [12, 19, 4.2], [24, 33, 3.4], [-36, -29, 2.2]]) for (let x = x0; x < x1; x += 0.9) hedges.push([...gr(x, d), 1.05, crimson], [...gr(x + 0.4, d - 1), 1.2, crimson]);
     for (const [x, d, k] of [[-11.6, 3.4, 1.3], [-12.7, 4.2, 1.5], [-13.8, 3.2, 1.2], [-14.6, 4.4, 1.4], [-16, 3.5, 1.25], [-21, 4, 1.2], [-25, 3.8, 1.35], [-31, 3.4, 1.15], [-36.5, 3, 1.25], [12.2, 3.2, 1.45], [13.3, 4, 1.2], [14.6, 3.3, 1.35], [20, 3.5, 1.2], [27, 3.6, 1.35], [29, 3, 1.2], [31, 3.8, 1.3], [35, 3.2, 1.2]]) plants.palm.push([...gr(x, d), k]);
     for (const [x, d, k] of [[17.5, 6.6, 1.05], [21.5, 7.4, 1.2], [25.5, 8.8, 1], [31, 9.5, 1.1]]) plants.treeA.push([...gr(x, d), k]); for (const [x, d] of [[16, 11], [19.5, 12.6], [27, 12]]) hedges.push([...gr(x, d), 1.2]);
-    for (let x = -10.2; x > -10.3; x--) for (let d = 1.9; d < 9; d += 0.9) { const p = gr(x + 0.1, d), q = gr(10.3 + (d > 8 ? 0.2 : 0), d); for (const [v, k] of [[p, 0], [q, 1]]) box(v[0], 0.2, v[1], 0.88, 0.3, 0.24, W.rot + Math.PI / 2, (Math.round(d / 0.9) + k) % 2 ? '#2e363f' : '#d8d5cb'); } // kerb at the sides of the forecourt
+    for (const x of [-10.1, 10.3]) kerbRow([gr(x, 1.5), gr(x, 9)], { base: () => 0.2, len: 0.9 }); // kerb at the sides of the forecourt
     { const p = gr(-13.2, 8); box(p[0], 2, p[1], 3.2, 1.5, 0.07, W.rot, '#f1f1ef'); const t = gr(-13.9, 8.05), u = gr(-12.4, 8.05); box(t[0], 2.1, t[1], 1.5, 1.1, 0.02, W.rot, '#b9cbd2'); box(u[0], 2, u[1], 1.4, 1.35, 0.02, W.rot, '#dfe6e4'); box(t[0], 2.68, t[1], 1.55, 0.18, 0.03, W.rot, '#c5342c'); for (const x of [-14.2, -12.2]) { const v = gr(x, 8); rod([v[0], 0, v[1]], [v[0], 1.4, v[1]], 0.04, '#8b9297'); } } // campus map board
   }
   // ---------- main block: porch, lobby, rooms and first floor ----------
@@ -797,6 +807,7 @@ function buildScene(renderer, lite) {
     if (kind === 'L') { bench(0, 0, 4.4, 0.8); bench(-1.8, 1.5, 0.8, 2.2); }
     if (kind === 'pair') for (const g of [-1, 1]) { bench(g * 0.35, g * 1.45, 3.7, 0.75); bench(g * 1.82, g * 0.45, 0.76, 1.25); } // two L benches facing each other, open at two corners
     if (kind === 'block') bench(0, 0, 4, 2); // solid polished platform
+    if (kind === 'slab') bench(0, 0, 2.8, 2);
     if (kind === 'ring') { for (const s of [-1, 1]) { bench(0, s * 1.85, 4.2, 0.5); bench(s * 1.85, 0, 0.5, 3.2); } flat([[-1.6, -1.6], [1.6, -1.6], [1.6, 1.6], [-1.6, 1.6]].map(([x, y]) => at(x, y)), 0.3, groundMat('soil')); plants.treeA.push([e, n, 1.15]); }
     if (kind === 'pool') { // three curved lily pools: black granite sides with upright joints, wide polished rim, pale aqua inside, nearly dry
       const parts = { stone: [], tile: [], water: [] };
@@ -826,7 +837,7 @@ function buildScene(renderer, lite) {
   { // red footpath beside the drive: chequered edge, chain-link fence, speed limit sign; kerbs round the tree island and along the cricket ground
     const chequer = texture(canvas(64, 64, (g) => { g.fillStyle = '#d5d2c9'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#6f7476'; g.fillRect(0, 0, 32, 32); g.fillRect(32, 32, 32, 32); }), true); chequer.repeat.set(1.6, 1.6); const edge = matt({ map: chequer }), P = CAMPUS.ground.find((g) => g.kind === 'footpath').poly; ribbon([P[1], P[2], P[3]], 0.42, 0.165, edge); ribbon([P[0], P[5], P[4]], 0.42, 0.165, edge);
     const mesh = cutMat(64, 64, (g) => { g.strokeStyle = '#55595c'; g.lineWidth = 4; g.beginPath(); g.moveTo(0, 0); g.lineTo(64, 64); g.moveTo(64, 0); g.lineTo(0, 64); g.stroke(); }, true), F = CAMPUS.chain;
-    for (let i = 1; i < F.length; i++) { const [a, b] = [F[i - 1], F[i]], L = dist(a, b), n = Math.round(L / 2.4); card(mesh, a, b, 0.12, 1.75, L * 5); rod([a[0], 1.76, a[1]], [b[0], 1.76, b[1]], 0.025, '#2a2c2e'); for (let k = 0; k <= n; k++) { const e = a[0] + ((b[0] - a[0]) * k) / n, y = a[1] + ((b[1] - a[1]) * k) / n; rod([e, 0, y], [e, 1.8, y], 0.04, '#2a2c2e'); } if (i !== 2) solids.push([a, b, [b[0] + 0.06, b[1]], [a[0] + 0.06, a[1]]]); }
+    for (let i = 1; i < F.length; i++) { const b = F[i], l = dist(F[i - 1], b), g = i === 2 ? 2.2 / l : 0, a = [F[i - 1][0] + (b[0] - F[i - 1][0]) * g, F[i - 1][1] + (b[1] - F[i - 1][1]) * g], L = dist(a, b), n = Math.round(L / 2.4); /* a gap to walk through at the start of the second length */ card(mesh, a, b, 0.12, 1.75, L * 5); rod([a[0], 1.76, a[1]], [b[0], 1.76, b[1]], 0.025, '#2a2c2e'); for (let k = 0; k <= n; k++) { const e = a[0] + ((b[0] - a[0]) * k) / n, y = a[1] + ((b[1] - a[1]) * k) / n; rod([e, 0, y], [e, 1.8, y], 0.04, '#2a2c2e'); } solids.push([a, b, [b[0] + 0.06, b[1]], [a[0] + 0.06, a[1]]]); }
     kerb([[-221.3, -66.5], [-218.5, -62.6], [-200, -62.6], [-199.9, -66]]); for (let i = 1; i < CAMPUS.kerbLine.length; i++) { const [a, b] = [CAMPUS.kerbLine[i - 1], CAMPUS.kerbLine[i]]; box((a[0] + b[0]) / 2, 0.16, (a[1] + b[1]) / 2, dist(a, b), 0.26, 0.24, Math.atan2(b[1] - a[1], b[0] - a[0]), '#b2502f'); }
     const [e, n] = CAMPUS.limit; rod([e, 0, n], [e, 2.1, n], 0.035, '#33363a'); for (const [r, c, o] of [[0.33, '#c8252b', 0], [0.25, '#f6f6f2', 0.012]]) for (const g of [1, -1]) put3(new THREE.CircleGeometry(r, 28), c, e, 2.05, n + g * (0.05 + o), { rot: [0, g > 0 ? Math.PI : 0, 0] }).castShadow = false; for (const g of [0, 1]) sign('20', e, 2.05, n + (g ? 0.07 : -0.07), 0.36, 0.26, g ? Math.PI : 0, { fg: '#1b1b1d' });
   }
@@ -868,9 +879,13 @@ function buildScene(renderer, lite) {
   {
     const granite = (poly, y0, h, gate) => edgesOf(poly).forEach(([p, q], i) => { const W = wallTools(p, q, area(poly) > 0 ? 1 : -1), parts = gate && i === tS.edge ? [[0, tS.at - tS.wide / 2], [tS.at + tS.wide / 2, W.L]] : [[0, W.L]]; for (const [a, b] of parts) { W.put((a + b) / 2, (y0 + h) / 2, -0.17, b - a, h - y0, 0.34, '#0d1013', 'satin'); W.put((a + b) / 2, h + 0.02, -0.18, b - a + 0.06, 0.05, 0.44, '#14181b', 'gloss'); for (let u = a + 1.2; u < b - 0.3; u += 1.2) W.put(u, (y0 + h) / 2, 0.003, 0.012, h - y0, 0.006, '#3a3f45'); solids.push(W.area(a, b, -0.36, 0.04)); } });
     granite(T.poly, 0, T.h, true); granite(T.tier.poly, T.h, T.tier.h); solids.push(T.tier.poly); const back = tS.count * tS.tread, hole = [[tS.at - tS.wide / 2, 0.05], [tS.at + tS.wide / 2, 0.05], [tS.at + tS.wide / 2, -back], [tS.at - tS.wide / 2, -back]].map(([u, d]) => tW.at(u, d));
-    const o = T.poly.map((p, i) => i).flatMap((i) => (i === tS.edge ? [T.poly[i], hole[0], hole[3], hole[2], hole[1]] : [T.poly[i]])); flat(o, T.h - 0.01, groundMat('dry')); flat(T.tier.poly, T.tier.h - 0.01, groundMat('soil'));
-    for (let i = 0; i < tS.count; i++) { const h = (T.h * (i + 1)) / tS.count, m = -(i + 0.5) * tS.tread; tW.put(tS.at, h / 2, m, tS.wide, h, tS.tread, i % 2 ? '#6c7274' : '#7d8385', 'satin'); tW.put(tS.at, h - 0.01, -i * tS.tread - 0.02, tS.wide, 0.03, 0.05, '#2a2e31'); } for (const s of [-1, 1]) tW.put(tS.at + (s * (tS.wide + 0.16)) / 2, T.h / 2, -back / 2, 0.16, T.h + 0.04, back, '#0d1013', 'satin');
-    plants.treeA.push([-239.8, -73.4, 1.05, null, 0.45], [-248, -74.6, 1.2, null, 0.45]); plants.treeB.push([-243.4, -77, 1, null, 0.45]); plants.palm.push([-243.6, -64.9, 0.95, null, 0.6], [-246.4, -64.2, 0.8, null, 0.5]); for (const [e, n, k] of [[-241.2, -65.4, 0.6], [-242.4, -64.2, 0.5], [-245, -64.9, 0.65], [-247.3, -64.6, 0.5]]) plants.bush.push([e, n, k, null, T.tier.h - 0.1]);
+    const o = T.poly.map((p, i) => i).flatMap((i) => (i === tS.edge ? [T.poly[i], hole[0], hole[3], hole[2], hole[1]] : [T.poly[i]])); flat(o, T.h - 0.01, groundMat('redearth')); flat(T.tier.poly, T.tier.h - 0.01, groundMat('soil'));
+    for (let i = 0; i < tS.count; i++) { const h = (T.h * (i + 1)) / tS.count, m = -(i + 0.5) * tS.tread; tW.put(tS.at, h / 2, m, tS.wide, h, tS.tread, '#8b9396', 'satin'); tW.put(tS.at, h - 0.005, m, tS.wide, 0.03, tS.tread, '#3b4347', 'gloss'); tW.put(tS.at, h - 0.02, -i * tS.tread - 0.015, tS.wide + 0.02, 0.05, 0.05, '#c3c9cb'); } // pale risers under dark polished treads
+    { const a = tS.at + tS.wide / 2, v = (u, d, y) => { const p = tW.at(u, d); return [p[0], y, -p[1]]; }; quad('#a87a55', v(a, -0.3, 0.05), v(a + 0.02, -0.3, T.h), v(a + 0.02, -back, T.h), v(a, -back, T.h - 0.02)); tW.put(tS.at - tS.wide / 2 - 0.06, 0.6, -1.35, 0.1, T.tier.h, 2.7, '#0d1013', 'satin'); } // earth on the open side; the tall bed closes the other
+    for (const [poly, h, soil] of T.boxes) { granite(poly, 0, h); if (soil === 'slab') { const c = centre(poly); box(c[0], h - 0.02, c[1], 0.5, 0.06, 3.2, Math.atan2(poly[1][1] - poly[0][1], poly[1][0] - poly[0][0]), '#14181b', 'gloss'); } else flat(poly, h - 0.03, groundMat(soil)); solids.push(poly); }
+    { const B = T.bank, W = wallTools(B.poly[0], B.poly[1], area(B.poly) > 0 ? 1 : -1); flat(B.poly, B.h, groundMat('lawn')); W.put(W.L / 2, B.h / 2 + 0.02, -0.08, W.L, B.h + 0.06, 0.2, '#14181b', 'satin'); for (const [p, q] of [[B.poly[1], B.poly[2]], [B.poly[3], B.poly[0]]]) quad('#5d6b37', [p[0], 0, -p[1]], [q[0], 0, -q[1]], [q[0], B.h, -q[1]], [p[0], B.h, -p[1]]); }
+    const [bed, tub] = T.boxes, bc = centre(bed[0]), tc = centre(tub[0]); plants.treeA.push([tc[0], tc[1], 1.15, null, tub[1] - 0.06]); plants.treeB.push([-240.2, -81.2, 0.5, null, 0.08]); for (const [x, y, k] of [[-1.1, 0.7, 0.62], [-0.4, -0.6, 0.78], [0.3, 0.8, 0.7], [0.9, -0.4, 0.6], [1.2, 0.6, 0.55], [-1, -0.9, 0.55], [0.1, 0.1, 0.85]]) plants.palm.push([bc[0] + x, bc[1] + y, k, null, bed[1] - 0.05]); // clump of slim palms
+    { const q = centre(T.tier.poly), y = T.tier.h - 0.08; for (const [x, k] of [[-3, 0.7], [-1.2, 0.85], [1.5, 0.75], [3.2, 0.65]]) plants.palm.push([q[0] + x * 0.97, q[1] - x * 0.23, k, null, y]); for (const [x, k] of [[-3.8, 0.5], [-2, 0.6], [0.3, 0.55], [2.4, 0.6], [3.8, 0.45]]) plants.bush.push([q[0] + x * 0.97, q[1] - x * 0.23 + 0.5, k, null, y]); }
   }
   { // start of the drive: direction board, placements board, raised barrier; name boards further in
     const { at: [e, n, deg], blades } = CAMPUS.direction, r = (deg * Math.PI) / 180, W = wallTools([e, n], [e + Math.cos(r), n + Math.sin(r)], 1); // W.u runs to the reader's right
@@ -942,7 +957,8 @@ function buildScene(renderer, lite) {
   const deck = [[-5.5, 0], [5.5, 0], [5.5, -30.5], [-5.5, -30.5]].map(([u, d]) => aw.at(am + u, d));
   flat(deck, A.base, groundMat('concrete'));
   const porch = [[-7.5, 0], [7.5, 0], [7.5, 6.4], [-7.5, 6.4]].map(([u, d]) => aw.at(am + u, d));
-  const lib = CAMPUS.buildings.find((b) => b.id === 'library'), lw = wallTools(lib.poly[0], lib.poly[1], area(lib.poly) > 0 ? 1 : -1), stair = [[-4.2, 0], [4.2, 0], [4.2, 2.5], [-4.2, 2.5]].map(([u, d]) => lw.at(lib.stairAt + u, d));
+  const lib = CAMPUS.buildings.find((b) => b.id === 'library'), lw = wallTools(lib.poly[0], lib.poly[1], area(lib.poly) > 0 ? 1 : -1), libFloor = (p) => { const [u, d] = lw.local(p), x = u - lib.stairAt; return x < -4.8 || x > 5 || d > 2.3 || d < -6.8 ? null : d > 1.25 ? 0.15 * Math.ceil((2.3 - d) / 0.35) : d > -0.4 || x > 0.86 ? 0.6 : 0.6 + 0.16 * Math.min(14, Math.ceil((-0.4 - d) / 0.3)); }; // steps, landing, flight
+  solids.push(Object.assign(lw.area(lib.stairAt + 0.8, lib.stairAt + 0.92, -6.8, -0.75), { tall: true })); for (const x of [-4.05, -2.3]) solids.push(lw.area(lib.stairAt + x - 0.03, lib.stairAt + x + 0.03, -4.5, -0.3));
   { // where nothing is kerbed, the ground slopes down onto the sunken road instead of ending in a lip
     const pos = [], uv = [], put = (a, b, n) => { const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], o = (k) => [m[0] + n[0] * k, m[1] + n[1] * k]; if (!isSunk(o(-0.45)) || isSunk(o(0.35)) || bed(m) > 0.1 || dist(m, CAMPUS.fountain.at) < CAMPUS.fountain.r + 1.2 || kerbed.some((q) => Math.abs(q[0] - m[0]) < 0.8 && Math.abs(q[1] - m[1]) < 0.8)) return; const v = [[a, -0.5], [b, -0.5], [b, 0.12], [a, 0.12]].map(([p, k]) => { const q = [p[0] + n[0] * k, p[1] + n[1] * k]; return [q[0], k < 0 ? bed(q) - 0.004 : 0.15, -q[1]]; }); for (const i of [0, 1, 2, 0, 2, 3]) { pos.push(...v[i]); uv.push(v[i][0], -v[i][2]); } };
     const run = (a, b, n) => { const L = dist(a, b), k = Math.ceil(L / 0.9); for (let i = 0; i < k; i++) put([a[0] + ((b[0] - a[0]) * i) / k, a[1] + ((b[1] - a[1]) * i) / k], [a[0] + ((b[0] - a[0]) * (i + 1)) / k, a[1] + ((b[1] - a[1]) * (i + 1)) / k], n); };
@@ -970,18 +986,19 @@ function buildScene(renderer, lite) {
   const rise = (p) => { let y = 0; for (const [e, n, r, h] of rises) { const t = ((p[0] - e) ** 2 + (p[1] - n) ** 2) / (r * r); if (t < 1) y = Math.max(y, h * (1 - t) ** 2); } return y; };
   const built = (p, f) => { // floor of anything man-made under p, or null on open ground
     const y = main.heightAt(p, f); if (y !== null) return y;
-    if (inside(p, stair)) return Math.min(1.5, (2.5 - dist(p, closestOnSegment(p, stair[0], stair[1]))) * 0.7);
+    const lf = libFloor(p); if (lf !== null) return lf;
     if (inside(p, deck)) return A.base;
     { const [u, d] = tpStair.local(p); if (u > 0.25 && u < 3.3 && d > -1.95 && d < 1.9) return Math.min(1.28, Math.ceil((1.9 - d) / 0.34) * 0.16); }
     const au = auditorium(p); if (au !== null) return au;
+    if (inside(p, T.bank.poly)) return T.bank.h;
     if (inside(p, T.poly)) { const [u, d] = tW.local(p); return Math.abs(u - tS.at) < tS.wide / 2 && -d < tS.count * tS.tread ? (T.h * Math.ceil(Math.max(0.01, -d) / tS.tread)) / tS.count : T.h; }
     if (!inside(p, porch)) return null;
     const d = dist(p, closestOnSegment(p, porch[0], porch[1])); return d < 4 ? A.base : (A.base * (6.4 - d)) / 2.4;
   };
   const heightAt = (p, f) => built(p, f) ?? dip(p) + rise(p);
   const skin = (p, f) => { // paving drawn on top of the open ground, so that feet and tyres stand on what you see
-    const b = built(p, f); if (b !== null) return b === 0 && auditorium(p) === 0 ? 0.145 : 0; if (isSunk(p)) return bed(p) + 0.01; if (dip(p) < -0.02) return 0.06;
-    let y = 0; CAMPUS.ground.forEach((q, i) => { if (!q.dip && inside(p, q.poly)) y = 0.03 + i * 0.003; }); if (CAMPUS.courts.some((c) => inside(p, c.poly))) return 0.19; const { center: c, halfWidth: w, halfLength: l, lane } = CAMPUS.track; if (Math.hypot(p[0] - c[0], Math.max(0, Math.abs(p[1] - c[1]) - l + w)) < w + lane) return 0.18;
+    const b = built(p, f); if (b !== null) return b === 0 && auditorium(p) === 0 ? (kerbTop(p) ?? 0.145) : 0; if (isSunk(p)) return kerbTop(p) ?? bed(p) + 0.01; if (dip(p) < -0.02) return 0.06;
+    const k = kerbTop(p); if (k !== null) return k; let y = 0; CAMPUS.ground.forEach((q, i) => { if (!q.dip && inside(p, q.poly)) y = 0.03 + i * 0.003; }); if (CAMPUS.courts.some((c) => inside(p, c.poly))) return 0.19; const { center: c, halfWidth: w, halfLength: l, lane } = CAMPUS.track; if (Math.hypot(p[0] - c[0], Math.max(0, Math.abs(p[1] - c[1]) - l + w)) < w + lane) return 0.18;
     for (const r of CAMPUS.paths) if (r.kind !== 'none' && !sunkPaths.includes(r)) for (let i = 1; i < r.pts.length; i++) { const d = dist(p, closestOnSegment(p, r.pts[i - 1], r.pts[i])); y = Math.max(y, d < r.w / 2 ? layer[r.kind] : r.verge && d < (r.w + r.verge) / 2 ? 0.12 : 0); }
     return y;
   };
@@ -994,6 +1011,25 @@ function buildScene(renderer, lite) {
     const t = texture(canvas(4, 64, (c) => { const k = c.createLinearGradient(0, 0, 0, 64); k.addColorStop(0, 'rgba(24,20,14,.5)'); k.addColorStop(0.4, 'rgba(24,20,14,.17)'); k.addColorStop(1, 'rgba(24,20,14,0)'); c.fillStyle = k; c.fillRect(0, 0, 4, 64); }));
     const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, side: THREE.DoubleSide })); m.renderOrder = 1; scene.add(m);
   }
+  { // the row of kerb stones is one mesh
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(kerbPos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(kerbCol, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, matt({ vertexColors: true, side: THREE.DoubleSide })); m.castShadow = m.receiveShadow = true; scene.add(m);
+  }
+  // ---------- nothing to walk through ---------- whatever stands between knee and chest height outdoors, and is not solid yet, becomes solid here
+  const stems = []; // trunks and posts: these also push the camera aside
+  {
+    const LOW = 0.45, HIGH = 1.45, bounds = solids.map((s) => { const x = s.map((p) => p[0]), y = s.map((p) => p[1]); return [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)]; });
+    const taken = (p, pad = 0.05) => solids.some((s, i) => { const b = bounds[i]; return b && p[0] > b[0] - pad && p[0] < b[2] + pad && p[1] > b[1] - pad && p[1] < b[3] + pad && inside(p, s); }), stands = (p, y0, y1) => { if (built(p, 0) !== null && !inside(p, T.poly)) return false; const f = heightAt(p, 0); return y1 > f + LOW && y0 < f + HIGH; };
+    const round = (p, r, n = 8) => Array.from({ length: n }, (_, i) => [p[0] + Math.cos((i / n) * 6.2832) * r, p[1] + Math.sin((i / n) * 6.2832) * r]), add = (s, stem) => { solids.push(s); if (stem) stems.push(s); };
+    const strip = (a, b, r) => { const n = norm(a, b); return [[a[0] + n[0] * r, a[1] + n[1] * r], [b[0] + n[0] * r, b[1] + n[1] * r], [b[0] - n[0] * r, b[1] - n[1] * r], [a[0] - n[0] * r, a[1] - n[1] * r]]; };
+    for (const [kind, girth] of [['treeA', 0.29], ['treeB', 0.25], ['palm', 0.17]]) for (const t of plants[kind]) if ((t[4] ?? 0) > -1) { const p = [t[0], t[1]]; if (!taken(p)) add(round(p, girth * t[2]), true); }
+    for (const kind of ['bush', 'bloom']) for (const [e, n, k] of plants[kind]) if (k >= 0.55 && !taken([e, n])) add(round([e, n], 0.42 * k, 6));
+    for (const [a, b, r] of bars) { const p = [a[0], a[2]], q = [b[0], b[2]], L = dist(p, q), m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; if (r < 0.018 || !stands(m, Math.min(a[1], b[1]), Math.max(a[1], b[1])) || taken(m)) continue; if (L < 0.25) add(round(p, Math.max(0.05, r + 0.02), 6), r > 0.03); else if (Math.abs(a[1] - b[1]) < 0.6) add(strip(p, q, Math.max(0.04, r))); }
+    for (const kind of ['matt', 'detail', 'gloss', 'satin', 'glass']) for (const [m] of boxes[kind]) { const e = m.elements, y = Math.abs(e[5]) / 2, p = [e[12], -e[14]]; const floor = built(p, 0), pillar = floor !== null && y > 1.2 && e[13] - y < floor + 1 && e[13] + y > floor + 1.5 && Math.hypot(e[0], e[2]) * Math.hypot(e[8], e[10]) < 3; if (Math.abs(e[1]) + Math.abs(e[9]) > 0.3 || !(pillar || stands(p, e[13] - y, e[13] + y))) continue; const x = [e[0] / 2, -e[2] / 2], z = [e[8] / 2, -e[10] / 2], q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [p[0] + x[0] * i + z[0] * j, p[1] + x[1] * i + z[1] * j]), tall = e[13] + y > heightAt(p, 0) + 1.6; // pillars and frames that stick out of a wall count too
+      const home = solids.findIndex((s, i) => { const b = bounds[i]; return b && p[0] > b[0] && p[0] < b[2] && p[1] > b[1] && p[1] < b[3] && inside(p, s); }); if (home >= 0) { const s = solids[home]; if (tall && Math.abs(area(s)) < 40) s.tall = true; if (q.every((v) => inside(v, s) || s.some((a, k) => dist(v, closestOnSegment(v, a, s[(k + 1) % s.length])) < 0.07))) continue; } if (Math.abs(area(q)) > 60) continue; q.tall = tall; add(q); }
+    for (const o of shapes) { o.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(o), p = [(b.min.x + b.max.x) / 2, -(b.min.z + b.max.z) / 2], r = Math.max(b.max.x - b.min.x, b.max.z - b.min.z) / 2; if (r < 1.6 && r > 0.02 && stands(p, b.min.y, b.max.y) && !taken(p)) add(round(p, r * 0.96, 8), r < 0.3); }
+    for (const c of CAMPUS.courts) if (c.type !== 'basketball') { const [a, b, c2, d] = c.poly, k = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; add(strip(k(b, c2), k(a, d), 0.05)); } // volleyball nets
+  }
+  for (const k of ['treeA', 'treeB', 'palm']) for (const t of plants[k]) t[4] ??= dip(t) + rise(t) + skin([t[0], t[1]], 0) - 0.06; // roots lie on the ground that you see
   const sortTrees = look.forest(scene, plants, swaps);
   flushTriangles(); flushBoxes(); flushParts();
   { // every plain-coloured one-off shape becomes a single mesh: one draw call in place of two hundred
@@ -1014,5 +1050,5 @@ function buildScene(renderer, lite) {
     for (const m of details) m.visible = C.copy(m.boundingSphere.center).distanceTo(camera.position) - m.boundingSphere.radius < (sky ? 230 : 110);
     sortTrees(camera, sky ? 0 : lite ? 32 : 48); main.update(camera, sky);
   }
-  return { scene, solids, heightAt, skin, indoors, parked, ribbon, centre, update, look, glassMat, weather, sun, sortAll: ([x, y, z]) => sortTrees({ position: { x, y, z: -z }, fov: 60, aspect: 1, getWorldDirection: (v) => v.set(0, 0, 1) }, 48, true) };
+  return { scene, solids, heightAt, skin, indoors, open: (p) => built(p, 0) === null, parked, ribbon, centre, update, look, glassMat, weather, sun, stems, sortAll: ([x, y, z]) => sortTrees({ position: { x, y, z: -z }, fov: 60, aspect: 1, getWorldDirection: (v) => v.set(0, 0, 1) }, 48, true) };
 }

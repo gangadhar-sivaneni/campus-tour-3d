@@ -170,11 +170,11 @@ const Look = (renderer, lite) => {
   };
   const made = {};
   // The kerbed roads lie lower than the ground beside them. `sunk` = a picture of those roads (red = tarmac, green = concrete, blue = a hole for a lower floor); ordinary ground is cut away there, and the road surface is drawn only there.
-  const sunk = { map: { value: null }, box: { value: new THREE.Vector4(0, 0, 0, 0) } }, KEEP = { out: 'max(k.r, max(k.g, k.b)) > 0.5', road: 'k.r < 0.5', park: 'k.g < 0.5 || k.r > 0.5' };
+  const sunk = { map: { value: null }, box: { value: new THREE.Vector4(0, 0, 0, 0) } }, KEEP = { out: 'max(k.r, max(k.g, k.b)) > 0.5', edge: 'max(max(texture2D(sunkMap, q + vec2(0.34, 0.0) * sunkBox.zw).r, texture2D(sunkMap, q - vec2(0.34, 0.0) * sunkBox.zw).r), max(texture2D(sunkMap, q + vec2(0.0, 0.34) * sunkBox.zw).r, texture2D(sunkMap, q - vec2(0.0, 0.34) * sunkBox.zw).r)) + max(k.r, max(k.g, k.b)) > 0.5', road: 'k.r < 0.5', park: 'k.g < 0.5 || k.r > 0.5' };
   const clip = (m, mode) => { const before = m.onBeforeCompile, key = m.customProgramCacheKey(); m.onBeforeCompile = (s) => { before(s); s.uniforms.sunkMap = sunk.map; s.uniforms.sunkBox = sunk.box; s.fragmentShader = s.fragmentShader.replace('void main() {', `uniform sampler2D sunkMap; uniform vec4 sunkBox;
     void main() { { vec2 q = (vec2(vG.x, -vG.z) - sunkBox.xy) * sunkBox.zw; vec4 k = q.x > 0.0 && q.y > 0.0 && q.x < 1.0 && q.y < 1.0 ? texture2D(sunkMap, q) : vec4(0.0); if (${KEEP[mode]}) discard; }`); }; m.customProgramCacheKey = () => key + mode; return m; };
   const ground = (kind, mode = 'out') => made[kind + mode] ||= (() => { const [metres, draw] = GROUND[kind], pic = draw(), t = texture(pic, true), [slope, roughness] = FEEL[kind] || [0.24, 0.85], n = reliefOf(pic, slope); t.repeat.set(1 / metres, 1 / metres); const m = surface({ map: t, roughness }, { relief: n, grain: kind === 'asphalt' ? 0.2 : 0.35, foot: false, close: true, road: kind === 'asphalt' }); if (mode === 'free') return m; return clip(m, mode); })();
-  const fringe = (kind) => made[kind + '~'] ||= clip(surface({ map: ground(kind).map, roughness: 0.92, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }, { grain: 0.35, foot: false, close: true }), 'out');
+  const fringe = (kind) => made[kind + '~'] ||= clip(surface({ map: ground(kind).map, roughness: 0.92, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }, { grain: 0.35, foot: false, close: true }), 'edge'); // edge = also keeps clear of the kerb beside a road
 
   // ---------- trees ----------
   // A crown is a cloud of leaf cards. Cards are shaded as if they were on a round crown, which is what makes them read as foliage.
@@ -222,12 +222,22 @@ const Look = (renderer, lite) => {
     }
     return b.done();
   }
-  const barkMap = texture(paint((x, y) => { const v = at(mid, x * 4, y >> 1), f = at(fine, x, y); return [92 + v * 62 + f * 18, 78 + v * 52 + f * 16, 62 + v * 42 + f * 14]; }), true);
-  function limbs(list) { // [x0, y0, z0, x1, y1, z1, r0, r1]
-    return THREE.mergeGeometries(list.map(([a, b, c, d, e, f, r0, r1], i) => {
-      const p = new THREE.Vector3(a, b, c), q = new THREE.Vector3(d, e, f), l = p.distanceTo(q), g = new THREE.CylinderGeometry(r1, r0, l, i ? 5 : 7, 1, true);
-      g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), q.clone().sub(p).normalize())); g.translate((a + d) / 2, (b + e) / 2, (c + f) / 2); return g;
-    }));
+  const barkMap = texture(paint((x, y) => { // long upright ridges with dark cracks between them
+    const w = at(mid, x, y) * 40, r = 1 - Math.abs(2 * at(mid, x * 4 + w, y) - 1), c = ease(0.15, 0.75, r) * 0.7 + 0.3 * at(fine, x * 2, y), v = at(big, x, y), f = at(fine, x, y); return [44 + c * 86 + v * 26 + f * 12, 36 + c * 74 + v * 24 + f * 11, 29 + c * 60 + v * 20 + f * 10];
+  }), true);
+  // ---------- wood ---------- trunk, roots and branches are tapering tubes along curves that start inside their parent, so nothing looks stuck on
+  function limb(pts, radius, seg, sides) { // radius(t, angle, y)
+    const c = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), g = new THREE.TubeGeometry(c, seg, 1, sides), p = g.attributes.position, uv = g.attributes.uv, L = c.getLength(), P = new THREE.Vector3(), V = new THREE.Vector3(), wrap = Math.max(1, Math.round(radius(0.5, 0, 9) * 9));
+    for (let i = 0; i <= seg; i++) { c.getPointAt(i / seg, P); for (let k = 0; k <= sides; k++) { const n = i * (sides + 1) + k; V.fromBufferAttribute(p, n).sub(P); V.multiplyScalar(radius(i / seg, Math.atan2(V.z, V.x), P.y)).add(P); p.setXYZ(n, V.x, V.y, V.z); uv.setXY(n, (k / sides) * wrap, (i / seg) * L * 0.8); } }
+    g.computeVertexNormals(); const q = g.attributes.normal; for (let i = 0; i <= seg; i++) { const a = i * (sides + 1), b = a + sides; V.fromBufferAttribute(q, a).add(P.fromBufferAttribute(q, b)).normalize(); for (const n of [a, b]) q.setXYZ(n, V.x, V.y, V.z); } return g; // no seam
+  }
+  const taper = (a, b) => (t) => mix(a, b, t) * (1 - 0.12 * Math.sin(t * Math.PI));
+  function wood({ trunk, r0, r1, flare = 0, roots = 0, limbs = [], rings = 0 }, near) { // far = the same tree with fewer sides and without twigs
+    const out = [], lobe = (a) => 0.45 + 0.55 * Math.max(0, Math.cos(a * roots)) ** 1.5, foot = (y) => (y < 0.75 ? ((0.75 - Math.max(y, -0.1)) / 0.85) ** 2.4 : 0);
+    out.push(limb(trunk, (t, a, y) => mix(r0, r1, t) * (1 + (near ? 0.05 * Math.sin(a * 3 + y * 2.1) : 0)) * (rings && near ? 1 + 0.07 * Math.sin(y * rings) : 1) + flare * foot(y) * (roots ? lobe(a) : 1), near ? (rings ? 44 : 16) : 5, near ? 14 : 6));
+    if (near) for (let k = 0; k < roots; k++) { const a = (k / roots) * 6.2832, l = 0.75 + 0.45 * Math.abs(Math.sin(k * 2.7 + 1)), b = a + 0.35 * Math.sin(k * 4.1), p = (r, y, q) => [Math.cos(q) * r, y, Math.sin(q) * r]; out.push(limb([p(r0 * 0.5, 0.42, a), p(r0 + flare * 0.55, 0.17, a), p(r0 + l * 0.6, 0.06, (a + b) / 2), p(r0 + l, -0.09, b)], taper(r0 * 0.5, 0.022), 8, 6)); } // roots run out over the ground and sink into it
+    for (const [pts, a, b, twigs = []] of limbs) { out.push(limb(pts, taper(a, b), near ? 9 : 3, near ? 8 : 4)); if (near) { const c = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))); for (const [t, x, y, z] of twigs) { const o = c.getPointAt(t), r = mix(a, b, t) * 0.62; out.push(limb([[o.x, o.y, o.z], [o.x + x * 0.45, o.y + y * 0.35, o.z + z * 0.45], [o.x + x, o.y + y, o.z + z]], taper(r, r * 0.3), 5, 5)); } } }
+    return THREE.mergeGeometries(out);
   }
   function palmLeaves(n, seg) {
     const b = builder();
@@ -241,7 +251,16 @@ const Look = (renderer, lite) => {
     return b.done();
   }
   const wide = [[0, 5.6, 0, 1.75], [1.5, 4.7, 0.4, 1.45], [-1.4, 4.8, 0.6, 1.4], [0.3, 4.5, -1.5, 1.4], [-0.3, 4.4, 1.6, 1.25]], tall = [[0, 6.5, 0, 1.35], [0.6, 5.2, 0.4, 1.35], [-0.6, 4.9, -0.4, 1.3], [0.1, 3.9, 0.2, 1.05]], low = [[0, 0.62, 0, 0.62], [0.5, 0.5, 0.25, 0.48], [-0.42, 0.48, -0.25, 0.46]];
-  const trunkA = [[0, -0.1, 0, 0.12, 2.5, 0.05, 0.21, 0.15], [0.12, 2.5, 0.05, 1.3, 4.5, 0.4, 0.11, 0.05], [0.12, 2.4, 0.05, -1.2, 4.6, 0.5, 0.11, 0.05], [0.12, 2.5, 0.05, 0.25, 4.4, -1.3, 0.1, 0.05], [0.12, 2.5, 0.05, 0, 5.4, 0, 0.12, 0.05]], trunkB = [[0, -0.1, 0, 0.05, 3.2, 0, 0.17, 0.11], [0.05, 3.2, 0, 0.55, 5, 0.3, 0.08, 0.04], [0.05, 3, 0, -0.5, 4.8, -0.35, 0.08, 0.04], [0.05, 3.2, 0, 0, 6.2, 0, 0.09, 0.04]], trunkP = [[0, -0.1, 0, 0.12, 3.2, 0, 0.12, 0.09], [0.12, 3.2, 0, 0, 6.4, 0, 0.09, 0.08]];
+  const trunkA = { // spreading tree: the trunk forks at two metres into four limbs and a leader
+    trunk: [[0, -0.22, 0], [0.01, 0.45, 0.01], [0.09, 1.35, 0.05], [0.12, 2.45, 0.05]], r0: 0.185, r1: 0.15, flare: 0.17, roots: 5, limbs: [
+      [[[0.1, 1.95, 0.05], [0.42, 2.75, 0.16], [0.95, 3.6, 0.34], [1.45, 4.75, 0.42]], 0.11, 0.035, [[0.45, 0.55, 0.75, -0.55], [0.62, 0.35, 0.8, 0.6], [0.8, 0.6, 0.45, -0.1]]],
+      [[[0.12, 2.02, 0.05], [-0.22, 2.8, 0.2], [-0.8, 3.65, 0.42], [-1.35, 4.8, 0.55]], 0.105, 0.035, [[0.42, -0.3, 0.8, 0.65], [0.6, -0.55, 0.65, -0.5], [0.8, -0.5, 0.5, 0.2]]],
+      [[[0.13, 2.1, 0.04], [0.2, 2.85, -0.38], [0.3, 3.6, -0.95], [0.3, 4.6, -1.45]], 0.1, 0.03, [[0.45, 0.6, 0.7, -0.35], [0.65, -0.55, 0.6, -0.3]]],
+      [[[0.1, 2.15, 0.06], [0.02, 2.95, 0.5], [-0.15, 3.65, 1.05], [-0.28, 4.5, 1.55]], 0.095, 0.03, [[0.45, 0.55, 0.65, 0.4], [0.65, -0.55, 0.65, 0.2]]],
+      [[[0.12, 2.2, 0.05], [0.06, 3.3, 0.02], [0.1, 4.4, -0.05], [0, 5.7, 0]], 0.12, 0.035, [[0.4, 0.5, 0.7, 0.35], [0.55, -0.55, 0.7, -0.2], [0.72, 0.2, 0.6, -0.5]]]],
+  }, trunkB = { // upright tree: one stem with branches winding up round it
+    trunk: [[0, -0.22, 0], [0.02, 0.6, 0.01], [0.06, 2, -0.02], [0.02, 3.6, 0.02], [0, 5.1, 0], [0, 6.5, 0]], r0: 0.165, r1: 0.035, flare: 0.15, roots: 4, limbs: [[2.5, 0.3, 0.95], [2.95, 2.5, 0.9], [3.3, 4.6, 0.95], [3.75, 1.35, 0.85], [4.15, 3.5, 0.8], [4.55, 5.6, 0.75], [5, 2.2, 0.6]].map(([y, a, l], i) => { const c = Math.cos(a), s = Math.sin(a), r = 0.068 - i * 0.005; return [[[0.04, y - 0.12, 0], [c * l * 0.4, y + 0.28, s * l * 0.4], [c * l * 0.85, y + 0.85, s * l * 0.85], [c * l, y + 1.45, s * l]], r, 0.018, [[0.5, c * 0.3 - s * 0.35, 0.45, s * 0.3 + c * 0.35], [0.72, c * 0.2 + s * 0.35, 0.4, s * 0.2 - c * 0.35]]]; }),
+  }, trunkP = { trunk: [[0, -0.2, 0], [0.04, 1.4, 0.01], [0.13, 3.2, 0], [0.06, 5, 0], [0, 6.45, 0]], r0: 0.125, r1: 0.085, flare: 0.11, rings: 34 }; // palm: ringed stem, swollen at the foot
   const SPECIES = { // near leaves, far leaves, wood
     treeA: [() => crown(wide, lite ? 95 : 135, 1.5), () => crown(wide, 26, 2.9), trunkA],
     treeB: [() => crown(tall, lite ? 80 : 110, 1.35), () => crown(tall, 20, 2.6), trunkB],
@@ -253,29 +272,29 @@ const Look = (renderer, lite) => {
   function forest(scene, plants, extra = []) { // extra = vehicle sets, sorted the same way at their own distance
     const leaf = foliage(leafMap), petal = foliage(bloomMap), frond = foliage(frondMap, 0.24), bark = surface({ map: barkMap, roughness: 0.92 }, { grain: 0.3, relief: reliefOf(barkMap.image, 0.45) }), sets = [...extra];
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3();
-    for (const [kind, [near, far, wood]] of Object.entries(SPECIES)) {
+    for (const [kind, [near, far, stem]] of Object.entries(SPECIES)) {
       const list = plants[kind] || [], n = list.length; if (!n) continue;
       const m = new Float32Array(n * 16), c = new Float32Array(n * 3);
       list.forEach(([e, q, s, tint, h = 0], i) => { M.compose(P.set(e, h, -q), Q.setFromAxisAngle(UP, rnd() * 6.283), S.set(s, s * (0.92 + rnd() * 0.22), s)).toArray(m, i * 16); const v = 0.86 + rnd() * 0.3, y = rnd() * 0.22; c.set(tint || [v * (0.95 + y), v, v * (0.92 - y)], i * 3); });
       const mesh = (g, mat, shadow) => { const x = new THREE.InstancedMesh(g, mat, n); x.instanceMatrix.setUsage(THREE.DynamicDrawUsage); x.instanceMatrix.array.set(m); x.frustumCulled = false; x.castShadow = shadow; x.receiveShadow = true; scene.add(x); return x; };
-      const mat = kind === 'palm' ? frond : kind === 'bloom' ? petal : leaf, a = mesh(near(), mat, true), b = mesh(far(), mat, false), w = wood && mesh(limbs(wood), bark, true);
+      const mat = kind === 'palm' ? frond : kind === 'bloom' ? petal : leaf, a = mesh(near(), mat, true), b = mesh(far(), mat, false), w = stem && mesh(wood(stem, true), bark, true), v = stem && mesh(wood(stem, false), bark, true);
       for (const x of [a, b]) x.instanceColor = new THREE.InstancedBufferAttribute(c.slice(), 3).setUsage(THREE.DynamicDrawUsage);
-      sets.push({ list, m, c, a, b, w });
+      sets.push({ list, m, c, a, b, w, v });
     }
     const dir = new THREE.Vector3();
     return (camera, near, all = false) => { // sort every plant into near, far or out of view (all = also behind you, for the shadows)
       camera.getWorldDirection(dir); const { x, y, z } = camera.position, cos = Math.cos(Math.min(1.5, Math.atan(Math.tan((camera.fov * Math.PI) / 360) * Math.hypot(1, camera.aspect)) + 0.22));
       let seen = 0;
       for (const s of sets) {
-        let i0 = 0, i1 = 0, iw = 0; const swap = s.near ? (s.near * near) / 48 : near;
+        let i0 = 0, i1 = 0, iw = 0, iv = 0; const swap = s.near ? (s.near * near) / 48 : near;
         for (let i = 0; i < s.list.length; i++) {
           const dx = s.m[i * 16 + 12] - x, dy = 3 - y, dz = s.m[i * 16 + 14] - z, d = Math.hypot(dx, dy, dz);
           if (!all && d > 14 && (dx * dir.x + dy * dir.y + dz * dir.z) / d < cos) continue;
           const isNear = d < swap, t = isNear ? s.a : s.b, j = isNear ? i0++ : i1++, sub = s.m.subarray(i * 16, i * 16 + 16);
           t.instanceMatrix.array.set(sub, j * 16); t.instanceColor.array.set(s.c.subarray(i * 3, i * 3 + 3), j * 3); seen++;
-          if (s.w && d < near * 5) s.w.instanceMatrix.array.set(sub, iw++ * 16);
+          if (s.w && d < near * 0.62) s.w.instanceMatrix.array.set(sub, iw++ * 16); else if (s.v && d < near * 5) s.v.instanceMatrix.array.set(sub, iv++ * 16);
         }
-        for (const [t, k] of [[s.a, i0], [s.b, i1], [s.w, iw]]) if (t) { t.count = k; t.visible = k > 0; t.instanceMatrix.needsUpdate = true; if (t.instanceColor) t.instanceColor.needsUpdate = true; }
+        for (const [t, k] of [[s.a, i0], [s.b, i1], [s.w, iw], [s.v, iv]]) if (t) { t.count = k; t.visible = k > 0; t.instanceMatrix.needsUpdate = true; if (t.instanceColor) t.instanceColor.needsUpdate = true; }
       }
       return seen;
     };
