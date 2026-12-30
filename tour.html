@@ -11,7 +11,7 @@
   button,input,select { font:inherit; color:inherit; }
   button { cursor:pointer; }
   :focus-visible { outline:3px solid #f0a92b; outline-offset:1px; }
-  #view { position:fixed; inset:0; width:100%; height:100%; touch-action:none; cursor:grab; }
+  #view { position:fixed; inset:0; width:100%; height:100%; touch-action:none; cursor:grab; background:#000; /* black, or leaf edges let the page shine through */ }
   #view:active { cursor:grabbing; }
   #labels { position:fixed; inset:0; overflow:hidden; pointer-events:none; }
   .label { position:absolute; left:0; top:0; padding:3px 9px; border:1px solid var(--line); border-radius:4px; background:rgba(255,255,255,.94); font-size:13px; font-weight:600; white-space:nowrap; pointer-events:auto; will-change:transform; }
@@ -123,7 +123,9 @@
 <script src="campus-data.js"></script>
 <script src="route.js"></script>
 <script src="walk.js"></script>
+<script src="sky/sun.js"></script>
 <script src="materials.js"></script>
+<script src="weather.js"></script>
 <script src="vehicles.js"></script>
 <script src="mainblock.js"></script>
 <script src="sculptures.js"></script>

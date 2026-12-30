@@ -3,7 +3,7 @@
 const http = require('http'), fs = require('fs'), path = require('path'), { randomInt } = require('crypto'), { WebSocketServer } = require('ws'), { Room, PUBLIC_MAX } = require('./room.js');
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
-const PAGES = new Set(fs.readdirSync(__dirname).filter((f) => /\.(html|js)$/.test(f) && !/^(server|check)/.test(f)).concat(fs.readdirSync(path.join(__dirname, 'vendor')).map((f) => 'vendor/' + f))); // only these files are ever sent
+const PAGES = new Set(fs.readdirSync(__dirname).filter((f) => /\.(html|js)$/.test(f) && !/^(server|check)/.test(f)).concat(...['vendor', 'sky'].map((d) => fs.readdirSync(path.join(__dirname, d)).map((f) => d + '/' + f)))); // only these files are ever sent
 const server = http.createServer((req, res) => {
   let f; try { f = decodeURIComponent(req.url.split('?')[0]).slice(1) || 'index.html'; } catch { f = ''; }
   if (!PAGES.has(f) || !/^(GET|HEAD)$/.test(req.method)) { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('Not found'); }

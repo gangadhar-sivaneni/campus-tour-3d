@@ -12,7 +12,7 @@
   button,input,select { font:inherit; color:inherit; } button { cursor:pointer; touch-action:manipulation; }
   :focus-visible { outline:3px solid #f0a92b; outline-offset:1px; } #view:focus-visible { outline:none; }
   [hidden] { display:none !important; }
-  #view { position:fixed; inset:0; width:100%; height:100%; touch-action:none; }
+  #view { position:fixed; inset:0; width:100%; height:100%; touch-action:none; background:#000; /* black, or leaf edges let the page shine through */ }
   h1 { font-size:25px; line-height:1.2; margin:0 0 4px; } h2 { font-size:17px; margin:0; } h3 { font-size:15px; margin:0; }
   .btn { min-height:42px; padding:8px 15px; border-radius:6px; border:1px solid #b9c5cd; background:#fff; font-weight:600; } .btn:hover { border-color:var(--brand); color:var(--brand); } .btn:disabled { opacity:.55; cursor:default; }
   .btn.main { background:var(--brand); border-color:var(--brand); color:#fff; } .btn.main:hover { background:#0b4059; color:#fff; }
@@ -66,7 +66,7 @@
     <div id="looks"></div>
     <label class="f">Hair style <select id="style"><option value="0">Short</option><option value="1">Long</option></select></label>
     <button type="button" class="link" id="solo">Practise alone, without internet</button>
-    <p id="credit">Outlines partly from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>. Not a survey.</p>
+    <p id="credit">Outlines partly from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>. Not a survey. Skies from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a>.</p>
   </form>
 </section>
 
@@ -93,11 +93,15 @@
 <script src="campus-data.js"></script>
 <script src="route.js"></script>
 <script src="walk.js"></script>
+<script src="sky/sun.js"></script>
 <script src="materials.js"></script>
+<script src="weather.js"></script>
 <script src="vehicles.js"></script>
 <script src="mainblock.js"></script>
 <script src="sculptures.js"></script>
 <script src="scene.js"></script>
+<script src="shadows.js"></script>
+<script src="grass.js"></script>
 <script src="rooms.js"></script>
 <script src="people.js"></script>
 <script src="room.js"></script>

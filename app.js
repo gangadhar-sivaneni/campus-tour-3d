@@ -232,6 +232,7 @@
   let last = 0, frame = 0, slow = 0, idle = 0, first = true, moving = false;
   const seenP = new THREE.Vector3(1e9), seenD = new THREE.Vector3(), dir = new THREE.Vector3(), oldP = new THREE.Vector3(), oldQ = new THREE.Quaternion();
   const setRatio = (r) => { if (Math.abs(renderer.getPixelRatio() - r) > 0.01) renderer.setPixelRatio(r); };
+  campus.weather.set('sun', true).then(wake); // the tour always has fine weather
   function tick(now) {
     const raw = (now - last) / 1000 || 0, dt = Math.min(0.05, raw); last = now;
     if (mode === 'walk') walk(dt);

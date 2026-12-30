@@ -167,6 +167,9 @@ const Play = (() => {
     }
   }
 
+  // ---------- weather ---------- one timetable for the whole campus, read off the clock, so everybody has the same sky
+  const SKIES = [['sun', 300], ['cloud', 75], ['rain', 150], ['cloud', 75]], skyAt = (ms) => { let s = (ms / 1000) % SKIES.reduce((a, q) => a + q[1], 0); for (const [k, len] of SKIES) { if (s < len) return k; s -= len; } }; // seconds
+
   // ---------- the room ----------
   const SAY = ['Hello!', 'Follow me', 'Come and play cricket', 'Football, anyone?', 'Let us race', 'Good shot!', 'Well played', 'Wait for me', 'Where are you?', 'Thank you', 'Sorry', 'Bye'];
   const PUBLIC_MAX = 150, SEE = 40, EMPTY_RESET = 180000;
@@ -183,7 +186,7 @@ const Play = (() => {
     join(name, look, send) {
       const id = this.next++, p = { name: cleanName(name), look: [0, 1, 2, 3, 4, 5].map((i) => Math.floor(num(look?.[i], 0, 15))), send, p: [0, 0, 0], h: 0, a: 0, s: 0, w: '', v: null, vx: 0, vy: 0, at: this.now, chat: 0 };
       this.all({ t: 'in', p: this.card(id, p) }); this.players.set(id, p);
-      send({ t: 'hi', id, code: this.code, ps: [...this.players].map(([i, q]) => this.card(i, q)), cars: [...this.cars].map(([v, c]) => [v, c.p, c.h, c.r]), games: [...Object.values(this.games).map((g) => g.state()), { t: 'bb', best: this.hoop }] }); return id;
+      send({ t: 'hi', id, code: this.code, ps: [...this.players].map(([i, q]) => this.card(i, q)), cars: [...this.cars].map(([v, c]) => [v, c.p, c.h, c.r]), games: [...Object.values(this.games).map((g) => g.state()), { t: 'bb', best: this.hoop }], sky: skyAt(this.now) }); return id;
     }
     leave(id) { if (!this.players.has(id)) return; this.off(id); for (const g of Object.values(this.games)) g.leave(id); this.players.delete(id); this.all({ t: 'out', id }); }
     // vehicles
@@ -218,6 +221,7 @@ const Play = (() => {
     }
     tick(now) { // 20 times a second
       const dt = Math.min(0.1, (now - this.last) / 1000); this.last = this.now = now; for (const g of Object.values(this.games)) g.tick(now, dt);
+      const sky = skyAt(now); if (sky !== this.sky) { if (this.sky) this.all({ t: 'sky', k: sky }); this.sky = sky; }
       if (++this.beat % 2) return; // positions go out 10 times a second, to each player the 40 people nearest to them
       if (this.beat % 100 === 0) for (const [v, c] of this.cars) if (!c.r.length && now - c.idle > EMPTY_RESET) { this.cars.delete(v); this.all({ t: 'v', v, p: null }); } // an abandoned vehicle goes back to its parking place
       const rows = [...this.players].map(([id, a]) => [id, a, [id, ...a.p.map((v) => Math.round(v * 100) / 100), Math.round(a.h * 1000) / 1000, a.a, Math.round(a.s * 10) / 10]]), fb = this.games.fb, ball = fb.live ? [...fb.b, ...fb.keep].map((v) => Math.round(v * 100) / 100) : null;
@@ -227,6 +231,6 @@ const Play = (() => {
       }
     }
   }
-  return { Room, RIDES, CR, FB, RACE, SAY, PUBLIC_MAX, cleanName };
+  return { Room, RIDES, CR, FB, RACE, SAY, PUBLIC_MAX, cleanName, skyAt };
 })();
 if (typeof module !== 'undefined') module.exports = Play;

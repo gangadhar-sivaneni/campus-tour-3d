@@ -8,10 +8,8 @@ function buildScene(renderer, lite) {
   const centre = (p) => [p.reduce((s, q) => s + q[0], 0) / p.length, p.reduce((s, q) => s + q[1], 0) / p.length];
 
   // ---------- sky and light ----------
-  scene.background = look.sky(false);
-  { const pm = new THREE.PMREMGenerator(renderer), t = look.sky(true); scene.environment = pm.fromEquirectangular(t).texture; t.dispose(); pm.dispose(); }
   scene.fog = new THREE.Fog('#e2e9ea', 220, 1500);
-  scene.add(new THREE.HemisphereLight('#e2ebf3', '#b3a68e', 1.85));
+  const hemi = new THREE.HemisphereLight('#e2ebf3', '#b3a68e', 1.85); scene.add(hemi); // weather.js changes all the light
   const sun = new THREE.DirectionalLight('#ffefd6', 2.9);
   sun.position.set(210, 285, -200); // from the north-east, so the hospital and college fronts are lit
   sun.target.position.set(-30, 0, 40);
@@ -21,7 +19,7 @@ function buildScene(renderer, lite) {
   Object.assign(sun.shadow.camera, { left: -310, right: 310, top: 300, bottom: -300, near: 10, far: 900 });
   sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.35; sun.shadow.radius = 1.6;
   scene.add(sun, sun.target);
-  const horizon = look.treeline(scene);
+  const horizon = look.treeline(scene), weather = Weather({ renderer, scene, sun, hemi, horizon, look, lite }); weather.set('sun', true);
 
   // ---------- one instanced box for almost everything with straight edges ----------
   const boxes = { matt: [], glass: [], detail: [], gloss: [], satin: [], glow: [] }; // detail = thin bars, skipped when too far away to see; gloss = polished tops, satin = polished sides, glow = lamps
@@ -34,7 +32,7 @@ function buildScene(renderer, lite) {
   const glassMat = new THREE.MeshStandardMaterial({ roughness: 0.07, metalness: 0.55, envMapIntensity: 1.35 });
   const details = [];
   function flushBoxes() { // one mesh per 70 m square, so anything behind you costs nothing
-    const geo = new THREE.BoxGeometry(1, 1, 1), c = new THREE.Color(), mats = { matt: matt({}), detail: new THREE.MeshLambertMaterial(), glass: glassMat, gloss: new THREE.MeshStandardMaterial({ roughness: 0.16, envMapIntensity: 0.26 }), satin: new THREE.MeshStandardMaterial({ roughness: 0.28, envMapIntensity: 0.42 }), glow: new THREE.MeshBasicMaterial() };
+    const geo = new THREE.BoxGeometry(1, 1, 1), c = new THREE.Color(), mats = { matt: matt({}), detail: look.pbr({ roughness: 0.55, envMapIntensity: 0.6 }), glass: glassMat, gloss: new THREE.MeshStandardMaterial({ roughness: 0.16, envMapIntensity: 0.26 }), satin: new THREE.MeshStandardMaterial({ roughness: 0.28, envMapIntensity: 0.42 }), glow: new THREE.MeshBasicMaterial() };
     for (const [kind, all] of Object.entries(boxes)) {
       const cells = {};
       for (const b of all) (cells[`${Math.round(b[0].elements[12] / 70)},${Math.round(b[0].elements[14] / 70)}`] ||= []).push(b);
@@ -55,12 +53,12 @@ function buildScene(renderer, lite) {
       let px = 104; do g.font = `${weight} ${px}px ${font}`; while (g.measureText(whole).width > W * 0.94 && --px > 10);
       let x = (W - g.measureText(whole).width) / 2; for (const [p, col] of parts) { g.fillStyle = col; g.fillText(p, x, H / 2 + 4); x += g.measureText(p).width; }
     }));
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: t, transparent: !bg, polygonOffset: true, polygonOffsetFactor: -2 }));
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), look.pbr({ map: t, transparent: !bg, polygonOffset: true, polygonOffsetFactor: -2 }));
     m.position.set(e, y, -n); m.rotation.y = rot; to.add(m);
   }
   function board(e, y, n, w, h, rot, px, draw) { // a painted board: draw(g, W, H) on a canvas of px pixels per metre
     const W = Math.round(w * px), H = Math.round(h * px), f = (g, s, x, yy, size, max, weight = 700) => { do g.font = `${weight} ${size}px "Segoe UI", Arial, sans-serif`; while (g.measureText(s).width > max && --size > 6); g.fillText(s, x, yy); };
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: texture(canvas(W, H, (g) => { g.textAlign = 'center'; g.textBaseline = 'middle'; draw(g, W, H, f); })), polygonOffset: true, polygonOffsetFactor: -2 }));
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), look.pbr({ map: texture(canvas(W, H, (g) => { g.textAlign = 'center'; g.textBaseline = 'middle'; draw(g, W, H, f); })), polygonOffset: true, polygonOffsetFactor: -2 }));
     m.position.set(e, y, -n); m.rotation.y = rot; scene.add(m);
   }
   const tri = {}; // colour -> positions, for walls, roofs and gables
@@ -80,7 +78,7 @@ function buildScene(renderer, lite) {
   }
   const cards = new Map(); // see-through panels (gate leaves, razor wire): material -> upright quads from p to q
   function card(mat, p, q, y0, y1, repeat = 1) { const l = cards.get(mat) || cards.set(mat, { pos: [], uv: [] }).get(mat), v = [[p, y0, 0, 0], [q, y0, repeat, 0], [q, y1, repeat, 1], [p, y1, 0, 1]]; for (const i of [0, 1, 2, 0, 2, 3]) { const [e, y, u, w] = v[i]; l.pos.push(e[0], y, -e[1]); l.uv.push(u, w); } }
-  const cutMat = (w, h, draw, repeat) => new THREE.MeshLambertMaterial({ map: texture(canvas(w, h, draw), repeat), alphaTest: 0.35, side: THREE.DoubleSide });
+  const cutMat = (w, h, draw, repeat) => look.pbr({ map: texture(canvas(w, h, draw), repeat), alphaTest: 0.35, side: THREE.DoubleSide });
   const discs = { matt: [], glow: [] }; // flat circles: soil round trunks, lily pads (matt) and ceiling lamps (glow, facing down)
   const disc = (e, y, n, r, color, kind = 'matt') => discs[kind].push([e, y, n, r, color]);
   function flushParts() {
@@ -615,7 +613,7 @@ function buildScene(renderer, lite) {
   }
   { // cricket pitch: worn strip with white creases inside mown rings
     const at = (x, y) => [-141.3 + x * 0.9916 + y * 0.13, -89 - x * 0.13 + y * 0.9916], q = (x0, x1, y0, y1) => [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)], rings = texture(canvas(512, 512, (g) => { g.lineWidth = 2; for (let r = 252; r > 6; r -= 7) { g.strokeStyle = (r / 7) & 1 ? 'rgba(214,222,130,.13)' : 'rgba(40,80,20,.07)'; g.lineWidth = 6; g.beginPath(); g.arc(256, 256, r, 0, 7); g.stroke(); } g.strokeStyle = 'rgba(240,244,214,.6)'; g.lineWidth = 2; g.beginPath(); g.arc(256, 256, 253, 0, 7); g.stroke(); }));
-    const m = flat(q(-27, 27, -27, 27), 0.115, new THREE.MeshLambertMaterial({ map: rings, transparent: true })), u = m.geometry.attributes.uv, p = m.geometry.attributes.position; for (let i = 0; i < u.count; i++) { const x = p.getX(i) + 141.3, y = p.getY(i) + 89; u.setXY(i, 0.5 + (x * 0.9916 - y * 0.13) / 54, 0.5 + (x * 0.13 + y * 0.9916) / 54); }
+    const m = flat(q(-27, 27, -27, 27), 0.115, look.pbr({ map: rings, transparent: true })), u = m.geometry.attributes.uv, p = m.geometry.attributes.position; for (let i = 0; i < u.count; i++) { const x = p.getX(i) + 141.3, y = p.getY(i) + 89; u.setXY(i, 0.5 + (x * 0.9916 - y * 0.13) / 54, 0.5 + (x * 0.13 + y * 0.9916) / 54); }
     flat(Array.from({ length: 26 }, (_, i) => { const t = (i / 26) * 6.2832, k = 1 + 0.12 * Math.sin(t * 3 + 1); return at(Math.cos(t) * 2.5 * k, Math.sin(t) * 14 * k); }), 0.121, groundMat('dust')); flat(q(-1.5, 1.5, -11.2, 11.2), 0.127, groundMat('path'));
     for (const s of [-1, 1]) { for (const [x0, x1, y0, y1] of [[-1.5, 1.5, 8.8, 8.86], [-1.4, 1.4, 10.03, 10.09], [-1.35, -1.29, 8.8, 11], [1.29, 1.35, 8.8, 11]]) flat(q(x0, x1, y0 * s, y1 * s), 0.133, mats.line ||= matt({ color: '#f3efe6', side: THREE.DoubleSide })); for (const x of [-0.11, 0, 0.11]) { const v = at(x, 10.06 * s); rod([v[0], 0, v[1]], [v[0], 0.71, v[1]], 0.019, '#e6cf9d'); } }
   }
@@ -837,7 +835,7 @@ function buildScene(renderer, lite) {
     const table = (e, n) => { cyl(e, 0.74, n, 0.6, 0.04, '#241f1c'); for (let i = 0; i < 3; i++) { const a = i * 2.094; rod([e + Math.cos(a) * 0.36, 0, n + Math.sin(a) * 0.36], [e + Math.cos(a) * 0.12, 0.73, n + Math.sin(a) * 0.12], 0.018, '#1b1c1e'); } for (let i = 0; i < 4; i++) { const a = 0.5 + i * 1.571, x = e + Math.cos(a) * 1.02, y = n + Math.sin(a) * 1.02; box(x, 0.46, y, 0.34, 0.03, 0.34, a, steel); for (const q of [-1, 1]) for (const t of [-1, 1]) box(x + q * 0.13, 0.23, y + t * 0.13, 0.025, 0.46, 0.025, 0, '#1b1c1e'); } solids.push([[e - 0.55, n - 0.55], [e + 0.55, n - 0.55], [e + 0.55, n + 0.55], [e - 0.55, n + 0.55]]); };
     for (const [i, u] of [[6, 5.6], [7, 2.9], [7, 7.8]]) { const W = cw(i), half = 2.2, c = W.at(u, 2.8); for (const x of [-half, half]) for (const d of [0.6, 5]) { const p = W.at(u + x, d); rod([p[0], 0, p[1]], [p[0], 2.5, p[1]], 0.05, '#d9dcde'); } put3(new THREE.LatheGeometry([[2.75, 0], [1.6, 0.35], [0.7, 1.05], [0.05, 2.1]].map((q) => new THREE.Vector2(...q)), 4), '#efeeea', c[0], 2.45, c[1], { rot: [0, W.rot + Math.PI / 4, 0], scale: [1.2, 0.85, 1.2], mat: cloth }); for (const x of [-1.1, 1.1]) table(...W.at(u + x, 2.9)); }
     CAMPUS.umbrellas.forEach(([e, n, deg], i) => { const r = (deg * Math.PI) / 180; rod([e, 0, n], [e, 2.9, n], 0.035, '#17181a'); for (const [c, y, g] of [['#c0322f', 2.52, 2.18], ['#17181a', 2.5, 2.12]]) put3(new THREE.ConeGeometry(g, 0.72, 4, 1, true), c, e, y + 0.36, n, { rot: [0, r + Math.PI / 4, 0], mat: matt({ color: c, side: c === '#c0322f' ? THREE.FrontSide : THREE.BackSide }) }); for (let k = 0; k < 4; k++) { const a = r + k * 1.5708; brand.push([e + Math.sin(a) * 1.545, 2.41, n - Math.cos(a) * 1.545, a]); } if (i < 7) table(e + 0.75, n - 0.2); });
-    { const o = new THREE.InstancedMesh(new THREE.PlaneGeometry(3.08, 0.24), new THREE.MeshLambertMaterial({ map: texture(canvas(512, 40, (g) => { g.fillStyle = '#b92c2a'; g.fillRect(0, 0, 512, 40); g.fillStyle = '#fff'; g.font = 'italic 700 27px Georgia, serif'; g.textBaseline = 'middle'; for (const x of [30, 200, 370]) g.fillText('Coca-Cola', x, 21); })) }), brand.length), q = new THREE.Object3D(); brand.forEach(([e, y, n, a], i) => { q.position.set(e, y, -n); q.rotation.y = a; q.updateMatrix(); o.setMatrixAt(i, q.matrix); }); o.computeBoundingSphere(); const back = new THREE.InstancedMesh(o.geometry, new THREE.MeshLambertMaterial({ color: '#17181a', side: THREE.BackSide }), brand.length); back.instanceMatrix = o.instanceMatrix; back.computeBoundingSphere(); scene.add(o, back); }
+    { const o = new THREE.InstancedMesh(new THREE.PlaneGeometry(3.08, 0.24), look.pbr({ map: texture(canvas(512, 40, (g) => { g.fillStyle = '#b92c2a'; g.fillRect(0, 0, 512, 40); g.fillStyle = '#fff'; g.font = 'italic 700 27px Georgia, serif'; g.textBaseline = 'middle'; for (const x of [30, 200, 370]) g.fillText('Coca-Cola', x, 21); })) }), brand.length), q = new THREE.Object3D(); brand.forEach(([e, y, n, a], i) => { q.position.set(e, y, -n); q.rotation.y = a; q.updateMatrix(); o.setMatrixAt(i, q.matrix); }); o.computeBoundingSphere(); const back = new THREE.InstancedMesh(o.geometry, look.pbr({ color: '#17181a', side: THREE.BackSide }), brand.length); back.instanceMatrix = o.instanceMatrix; back.computeBoundingSphere(); scene.add(o, back); }
     for (const { type, at: [e, n, deg] } of CAMPUS.kiosks) {
       const r = (deg * Math.PI) / 180, W = wallTools([e, n], [e + Math.cos(r), n + Math.sin(r)], 1), solid = (...a) => solids.push(W.area(...a)), roof = (L, D, c) => { for (const g of [-1, 1]) { const [a, b, c2, d] = [W.at(-0.3, g * (D / 2 + 0.35) - D / 2), W.at(L + 0.3, g * (D / 2 + 0.35) - D / 2), W.at(L + 0.3, -D / 2), W.at(-0.3, -D / 2)]; quad(c, [a[0], 2.5, -a[1]], [b[0], 2.5, -b[1]], [c2[0], 3.15, -c2[1]], [d[0], 3.15, -d[1]]); } };
       if (type === 'juice') { // painted stall: counter on the left, fruit picture on the right, red end wall towards the road
@@ -999,7 +997,7 @@ function buildScene(renderer, lite) {
   const sortTrees = look.forest(scene, plants, swaps);
   flushTriangles(); flushBoxes(); flushParts();
   { // every plain-coloured one-off shape becomes a single mesh: one draw call in place of two hundred
-    const one = scene.children.filter((m) => m.isMesh && !m.isInstancedMesh && m.material.isMeshLambertMaterial && !m.material.map && !m.material.transparent && !m.material.vertexColors && !m.children.length);
+    const one = scene.children.filter((m) => m.isMesh && !m.isInstancedMesh && m.material.userData.surface && !m.material.map && !m.material.transparent && !m.material.vertexColors && !m.children.length);
     for (const side of [THREE.FrontSide, THREE.DoubleSide]) {
       const list = one.filter((m) => m.material.side === side).map((m) => {
         m.updateMatrix(); const g = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrix), { r, g: gr, b } = m.material.color, n = g.attributes.position.count, col = new Float32Array(n * 3);
@@ -1016,5 +1014,5 @@ function buildScene(renderer, lite) {
     for (const m of details) m.visible = C.copy(m.boundingSphere.center).distanceTo(camera.position) - m.boundingSphere.radius < (sky ? 230 : 110);
     sortTrees(camera, sky ? 0 : lite ? 32 : 48); main.update(camera, sky);
   }
-  return { scene, solids, heightAt, skin, indoors, parked, ribbon, centre, update, look, glassMat };
+  return { scene, solids, heightAt, skin, indoors, parked, ribbon, centre, update, look, glassMat, weather, sun, sortAll: ([x, y, z]) => sortTrees({ position: { x, y, z: -z }, fov: 60, aspect: 1, getWorldDirection: (v) => v.set(0, 0, 1) }, 48, true) };
 }

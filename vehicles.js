@@ -1,6 +1,6 @@
 // Cars, buses, ambulance, auto-rickshaws, motorbikes and scooters, all in metres: x forward, y up, z to the vehicle's right.
 // A body is one smooth skin stretched over side and plan curves. Glass, lamps, seams and lettering are painted in the same metres, so they always line up with the shape.
-const Vehicles = ({ canvas, texture }) => {
+const Vehicles = ({ canvas, texture, relief }) => {
   const V3 = (a) => new THREE.Vector3(...a);
   const curve = (p) => { // smooth line through [x, y] points that never overshoots them
     const n = p.length, d = p.slice(1).map((q, i) => (q[1] - p[i][1]) / (q[0] - p[i][0])), m = p.map((_, i) => (!i ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : (2 * d[i - 1] * d[i]) / (d[i - 1] + d[i])));
@@ -116,7 +116,7 @@ const Vehicles = ({ canvas, texture }) => {
     pen.line(disc(0, 0, 0.665), '#cfd4d6', 0.035, 'chrome');
     to(1, 1, 0, 0); for (const k of names) { const [x, y] = spot(k); pen.fill(rr(x - cell / 2, y - cell / 2, cell, cell, 0), SWATCH[k][0], SWATCH[k][1]); }
     const map = texture(color), rough = texture(mask); rough.colorSpace = THREE.NoColorSpace;
-    const mat = new THREE.MeshStandardMaterial({ map, roughnessMap: rough, metalnessMap: rough, roughness: 1, metalness: 1, envMapIntensity: 1.05 });
+    const mat = new THREE.MeshStandardMaterial({ map, normalMap: relief(mask, 0.1, 512), roughnessMap: rough, metalnessMap: rough, roughness: 1, metalness: 1, envMapIntensity: 1.05 });
     mat.onBeforeCompile = (q) => { q.fragmentShader = q.fragmentShader.replace('#include <color_fragment>', '#ifdef USE_COLOR\n diffuseColor.rgb *= mix(vec3(1.0), vColor.rgb, texture2D(roughnessMap, vRoughnessMapUv).r);\n#endif'); };
     const uv = (x, y) => [x / size, 1 - y / size];
     return { mat, swatch: (k) => uv(...spot(k)), uv: (v, p) => { const [ox, oy, f] = view[v], a = v === 'front' ? -p.z : v === 'back' ? p.z : v === 'left' && n > 1 ? -p.x : p.x; return uv(ox + a * s, oy + f * s * (v === 'top' ? Math.abs(p.z) : p.y)); }, wheel: (x, y) => uv(X + Q / 2 + (x * Q) / 2, Y + Q / 2 - (y * Q) / 2) };

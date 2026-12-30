@@ -1,6 +1,6 @@
 // Students. Every body part is one instanced mesh shared by all players, so fifty people cost the same few draw calls as one.
 // A person faces -z (north) at heading 0, feet at y = 0, 1.74 m tall.
-const People = (max = 64) => {
+const People = (max = 64, pbr = (o) => new THREE.MeshStandardMaterial(o)) => {
   const V = (x, y, z) => new THREE.Vector3(x, y, z), c = new THREE.Color();
   // A limb or body as a stack of ovals: [y, half width, half depth, forward, sideways]
   function skin(rings, n = 14, tint = () => '#fff') {
@@ -30,9 +30,9 @@ const People = (max = 64) => {
     shin: ['pants', skin([[0.05, 0.042, 0.046], [0, 0.057, 0.061], [-0.12, 0.06, 0.066, -0.01], [-0.3, 0.052, 0.056, -0.004], [-0.4, 0.056, 0.062], [-0.4, 0.001, 0.001]], 14)],
     shoe: [null, join(skin([[-0.38, 0.034, 0.04, 0], [-0.42, 0.042, 0.075, 0.03], [-0.45, 0.047, 0.125, 0.055], [-0.475, 0.05, 0.138, 0.06]], 14, () => '#2c3037'), skin([[-0.474, 0.053, 0.142, 0.06], [-0.5, 0.053, 0.142, 0.06], [-0.5, 0.001, 0.001, 0.06]], 14, () => '#eceae4'))],
   };
-  const TWO = new Set(['upper', 'fore', 'thigh', 'shin', 'shoe']), group = new THREE.Group(), meshes = {}, mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  for (const [k, [key, g]] of Object.entries(PARTS)) { const m = (meshes[k] = new THREE.InstancedMesh(g, mat, max * (TWO.has(k) ? 2 : 1))); m.frustumCulled = false; m.count = 0; if (key) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(m.instanceMatrix.count * 3).fill(1), 3); group.add(m); }
-  const cv = document.createElement('canvas'); cv.width = cv.height = 64; { const g = cv.getContext('2d'), f = g.createRadialGradient(32, 32, 0, 32, 32, 32); f.addColorStop(0, 'rgba(12,11,10,.5)'); f.addColorStop(0.5, 'rgba(12,11,10,.28)'); f.addColorStop(1, 'rgba(12,11,10,0)'); g.fillStyle = f; g.fillRect(0, 0, 64, 64); }
+  const TWO = new Set(['upper', 'fore', 'thigh', 'shin', 'shoe']), group = new THREE.Group(), meshes = {}, ROUGH = { head: 0.52, fore: 0.52, hair0: 0.4, hair1: 0.4, shoe: 0.38, trim: 0.45, bag: 0.62 }, mats = {}, mat = (k) => (mats[ROUGH[k] || 0.88] ||= pbr({ vertexColors: true, roughness: ROUGH[k] || 0.88, envMapIntensity: 0.7 })); // skin, hair and shoes have a soft shine, cloth has none
+  for (const [k, [key, g]] of Object.entries(PARTS)) { const m = (meshes[k] = new THREE.InstancedMesh(g, mat(k), max * (TWO.has(k) ? 2 : 1))); m.frustumCulled = false; m.count = 0; m.receiveShadow = true; m.castShadow = k !== 'face' && k !== 'trim'; if (key) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(m.instanceMatrix.count * 3).fill(1), 3); group.add(m); }
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64; { const g = cv.getContext('2d'), f = g.createRadialGradient(32, 32, 0, 32, 32, 32); f.addColorStop(0, 'rgba(12,11,10,.4)'); f.addColorStop(0.5, 'rgba(12,11,10,.28)'); f.addColorStop(1, 'rgba(12,11,10,0)'); g.fillStyle = f; g.fillRect(0, 0, 64, 64); }
   const blot = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), max); blot.frustumCulled = false; blot.renderOrder = 1; group.add(blot);
 
   // what the player may choose: six small numbers travel over the network

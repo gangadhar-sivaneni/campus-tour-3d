@@ -4,8 +4,9 @@
   let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: view, antialias: true, powerPreference: 'high-performance' }); } catch { $('fail').style.display = 'grid'; return; }
   const touch = matchMedia('(pointer: coarse)').matches, lite = touch || innerWidth < 760; let ratio = Math.min(devicePixelRatio, lite ? 1.5 : 1.75); renderer.setPixelRatio(ratio);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1;
-  const campus = Walk.arena({ ...buildScene(renderer, lite), bounds: CAMPUS.bounds }), rooms = {}, scene = campus.scene, people = People(64), A = people.A, camera = new THREE.PerspectiveCamera(64, 1, 0.12, 2600);
+  const campus = Walk.arena({ ...buildScene(renderer, lite), bounds: CAMPUS.bounds }), rooms = {}, scene = campus.scene, people = People(64, campus.look.pbr), A = people.A, camera = new THREE.PerspectiveCamera(64, 1, 0.12, 2600);
   for (const p of campus.parked) p.set.a.castShadow = false; // vehicles can move, and the sun's shadows are drawn only once
+  const casters = () => [...people.group.children.filter((m) => m.castShadow || m.caster), ...[...cars.values()].map((c) => c.body), ...sports.casters], grass = Grass({ campus, look: campus.look, lite }), shadows = Shadows({ renderer, campus, movers: casters, lite }); for (const m of people.group.children) m.caster = m.castShadow;
   scene.add(people.group); if (touch) document.body.classList.add('touch');
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), turn = (a) => Math.atan2(Math.sin(a), Math.cos(a)), TAU = Math.PI * 2, store = { get: () => { try { return JSON.parse(localStorage.getItem('campus-player')) || {}; } catch { return {}; } }, set: (v) => { try { localStorage.setItem('campus-player', JSON.stringify(v)); } catch { /* private window */ } } };
 
@@ -59,14 +60,14 @@
   const setSolid = (v, s) => { const i = campus.parked[v].solid; campus.solids[i] = s; campus.limits[i] = Walk.limit(s); };
   function setCar(v, p, h, r) {
     const spot = campus.parked[v], { set, i } = spot; let c = cars.get(v);
-    if (!p) { if (!c) return; scene.remove(c.g); cars.delete(v); set.m[i * 16 + 13] = 0.15; set.under.setMatrixAt(i, c.home); set.under.instanceMatrix.needsUpdate = true; const o = homeOf(v); setSolid(v, box(o.x, o.z, o.h, kindOf(v))); seen.set(1e9, 0, 0); return; }
+    if (!p) { if (!c) return; scene.remove(c.g); cars.delete(v); shadows.refresh(); set.m[i * 16 + 13] = 0.15; set.under.setMatrixAt(i, c.home); set.under.instanceMatrix.needsUpdate = true; const o = homeOf(v); setSolid(v, box(o.x, o.z, o.h, kindOf(v))); seen.set(1e9, 0, 0); return; }
     if (!c) { // lift it out of the parked set and give it a body of its own
-      c = { v, g: new THREE.Group(), home: new THREE.Matrix4(), r: [], x: p[0], z: p[2], y: p[1], h, lean: 0 }; const m = new THREE.InstancedMesh(set.a.geometry, set.a.material, 1); m.setMatrixAt(0, new THREE.Matrix4()); m.setColorAt(0, new THREE.Color().fromArray(set.c, i * 3)); m.receiveShadow = true; c.body = m;
+      c = { v, g: new THREE.Group(), home: new THREE.Matrix4(), r: [], x: p[0], z: p[2], y: p[1], h, lean: 0 }; const m = new THREE.InstancedMesh(set.a.geometry, set.a.material, 1); m.setMatrixAt(0, new THREE.Matrix4()); m.setColorAt(0, new THREE.Color().fromArray(set.c, i * 3)); m.receiveShadow = m.castShadow = true; c.body = m; shadows.refresh();
       const u = new THREE.Mesh(set.under.geometry, set.under.material); u.position.y = 0.035; u.renderOrder = 1; c.g.add(m, u); scene.add(c.g); cars.set(v, c); set.under.getMatrixAt(i, c.home); set.under.setMatrixAt(i, new THREE.Matrix4().makeTranslation(0, -60, 0)); set.under.instanceMatrix.needsUpdate = true; set.m[i * 16 + 13] = -60; seen.set(1e9, 0, 0);
     }
     const mine = c.r.includes(me.id), now = r.includes(me.id); c.r = r; for (const o of others.values()) if (o.v === v && !r.includes(o.id)) o.v = null; for (const id of r) { const o = who(id); if (o) o.v = v; }
     if (r[0] !== me.id || !mine || !p) { c.x = p[0]; c.z = p[2]; c.h = h; } if (!r.length) { const g = campus.heightAt([c.x, c.z], p[1]); c.y = g + campus.skin([c.x, c.z], g); }
-    setSolid(v, r.length ? FAR : box(c.x, c.z, c.h, kindOf(v)));
+    if (!r.length) shadows.refresh(); setSolid(v, r.length ? FAR : box(c.x, c.z, c.h, kindOf(v)));
     if (now && !mine) { me.v = v; me.sp = me.st = 0; me.yaw = c.h; me.f = campus.heightAt([c.x, c.z], me.f); me.x = c.x; me.z = c.z; looked = -9; if (me.w) setWorld(''); note(kindOf(v).open || r[0] === me.id ? (r[0] === me.id ? `You are driving. ${touch ? 'Use the stick.' : 'W A S D to drive, Space to brake, H for the horn.'}` : 'You are riding along.') : 'You are a passenger.'); }
     if (mine && !now) leaveCar(c);
   }
@@ -142,7 +143,8 @@
   const addPlayer = ([id, name, l, w]) => { if (id !== me.id) others.set(id, { id, name, look: l, w, x: 0, y: -50, z: 0, h: 0, a: 0, at: 0, s: 0, ph: 0, v: null, buf: [] }); };
   function receive(m) {
     if (m.t === 's') { const t = performance.now(); for (const [id, x, y, z, h, a, s] of m.p) { const o = others.get(id); if (!o) continue; o.buf.push({ t, x, y, z, h, a, s }); if (o.buf.length > 5) o.buf.shift(); } if (m.b) sports.ball(m.b, t); }
-    else if (m.t === 'hi') { me.id = m.id; me.v = null; others.clear(); for (const v of [...cars.keys()]) setCar(v, null); m.ps.forEach(addPlayer); m.cars.forEach(([v, p, h, r]) => setCar(v, p, h, r)); m.games.forEach((g) => sports.msg(g)); if (me.w) net.send({ t: 'w', w: me.w }); roster(); }
+    else if (m.t === 'sky') { campus.weather.set(m.k); note({ sun: 'The sun is coming out.', cloud: 'Clouds are moving in.', rain: 'Rain is on its way.' }[m.k]); }
+    else if (m.t === 'hi') { campus.weather.set(m.sky, true); setTimeout(campus.weather.preload, 9000); me.id = m.id; me.v = null; others.clear(); for (const v of [...cars.keys()]) setCar(v, null); m.ps.forEach(addPlayer); m.cars.forEach(([v, p, h, r]) => setCar(v, p, h, r)); m.games.forEach((g) => sports.msg(g)); if (me.w) net.send({ t: 'w', w: me.w }); roster(); }
     else if (m.t === 'in') { addPlayer(m.p); roster(); note(`${m.p[1]} joined`); } else if (m.t === 'out') { const o = others.get(m.id); if (o) { others.delete(m.id); tagOf(o)?.remove(); roster(); } }
     else if (m.t === 'w') { const o = others.get(m.id); if (o) { o.w = m.w; o.buf.length = 0; o.y = -50; } } else if (m.t === 'v') setCar(m.v, m.p, m.h, m.r);
     else if (m.t === 'say') hear(m.id, m.x); else if (m.t === 'horn') { const o = who(m.id); if (o) sound.horn(Math.hypot(o.x - me.x, o.z - me.z)); } else if (m.t === 'note') note(m.x); else sports.msg(m);
@@ -173,15 +175,17 @@
 
   // ---------- sound ---------- made on the spot, no files
   const sound = (() => {
-    let ac, out, eng, on = saved.sound !== false; const start = () => { if (ac || !on) return; try { ac = new AudioContext(); } catch { return; } out = ac.createGain(); out.gain.value = 0.35; out.connect(ac.destination); const o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain(); o.type = 'sawtooth'; f.type = 'lowpass'; f.frequency.value = 380; g.gain.value = 0; o.connect(f).connect(g).connect(out); o.start(); eng = { o, g }; };
+    let ac, out, eng, wash, on = saved.sound !== false; const start = () => { if (ac || !on) return; try { ac = new AudioContext(); } catch { return; } out = ac.createGain(); out.gain.value = 0.35; out.connect(ac.destination); const o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain(); o.type = 'sawtooth'; f.type = 'lowpass'; f.frequency.value = 380; g.gain.value = 0; o.connect(f).connect(g).connect(out); o.start(); eng = { o, g }; };
     const tone = (hz, len, vol = 0.4, type = 'sine', to = hz, wait = 0) => { if (!ac || !on) return; const t = ac.currentTime + wait, o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(hz, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + len); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + len); o.connect(g).connect(out); o.start(t); o.stop(t + len); };
     const hiss = (len, vol, hz, wait = 0) => { if (!ac || !on) return; const n = Math.floor(ac.sampleRate * len), b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n); const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = b; f.type = 'bandpass'; f.frequency.value = hz; g.gain.value = vol; s.connect(f).connect(g).connect(out); s.start(ac.currentTime + wait); };
     return { start, step: () => hiss(0.07, 0.25, 500), thud: () => { tone(110, 0.16, 0.6, 'triangle', 50); hiss(0.1, 0.4, 700); }, bat: () => { tone(950, 0.06, 0.6, 'triangle', 420); hiss(0.05, 0.7, 2200); }, kick: () => tone(170, 0.12, 0.8, 'sine', 65), whistle: () => { tone(2300, 0.25, 0.15, 'square', 2200); tone(2350, 0.4, 0.15, 'square', 2250, 0.3); }, good: () => [523, 659, 784].forEach((h, i) => tone(h, 0.22, 0.3, 'triangle', h, i * 0.1)), bad: () => tone(300, 0.35, 0.3, 'triangle', 140), cheer: () => { for (let i = 0; i < 5; i++) hiss(1.3, 0.35, 700 + i * 260, i * 0.09); }, tick: () => tone(880, 0.08, 0.3), horn: (d) => { const v = Math.max(0, 0.35 - d * 0.005); if (v > 0) { tone(415, 0.35, v, 'square'); tone(523, 0.35, v, 'square'); } },
+      rain(v) { if (!ac || !out) return; if (!wash) { if (!v) return; const n = ac.sampleRate * 3, b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0), s = ac.createBufferSource(), f = ac.createBiquadFilter(); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; s.buffer = b; s.loop = true; f.type = 'bandpass'; f.frequency.value = 2600; f.Q.value = 0.35; wash = ac.createGain(); wash.gain.value = 0; s.connect(f).connect(wash).connect(out); s.start(); } wash.gain.setTargetAtTime(on && document.hasFocus() ? v * 0.22 : 0, ac.currentTime, 0.4); }, thunder: (wait) => { for (let i = 0; i < 4; i++) hiss(1.6 + i * 0.5, 0.9 - i * 0.18, 90 + i * 30, wait + i * 0.28); },
       engine(v, k) { if (eng) { eng.o.frequency.setTargetAtTime(k ? (k.open ? 62 : k.len > 4 ? 34 : 46) + Math.abs(v) * (k.open ? 9 : 5) : 40, ac.currentTime, 0.08); eng.g.gain.setTargetAtTime(k && on && document.hasFocus() ? 0.1 : 0, ac.currentTime, 0.1); } }, toggle() { on = !on; if (on) start(); store.set({ ...store.get(), sound: on }); return on; }, get on() { return on; } };
   })();
+  campus.weather.onThunder = sound.thunder;
   const muteText = () => { $('mute').textContent = sound.on ? 'Turn sound off' : 'Turn sound on'; }; $('mute').onclick = () => { sound.toggle(); muteText(); }; muteText();
 
-  const sports = Sports({ scene, camera, people, me, net, who, nameOf, others, sound, note, setAct, goTo, floorAt: (x, z) => campus.heightAt([x, z], 0) + campus.skin([x, z], 0), input, clock: () => clock, touch, cars, closePanels, view, holding: () => holding });
+  const sports = Sports({ scene, camera, pbr: campus.look.pbr, people, me, net, who, nameOf, others, sound, note, setAct, goTo, floorAt: (x, z) => campus.heightAt([x, z], 0) + campus.skin([x, z], 0), input, clock: () => clock, touch, cars, closePanels, view, holding: () => holding });
 
   // ---------- start screen ----------
   const swatches = { skin: 'Skin', hair: 'Hair', shirt: 'Shirt', pants: 'Trousers', bag: 'Bag' };
@@ -200,16 +204,18 @@
   addEventListener('resize', resize); resize();
   let last = 0, first = true, slow = 0;
   function tick(now) {
-    const raw = (now - last) / 1000 || 0, dt = Math.min(0.05, raw); last = now; clock += dt; me.at += dt;
+    const raw = Math.max(0, (now - last) / 1000 || 0), dt = Math.min(0.05, raw); last = now; clock += dt; me.at += dt;
     if (playing) { if (me.v !== null) drive(dt); else if (!sports.lock()) walk(dt); else { me.s = 0; settle(dt); } if (me.a === A.throw && me.at > 0.7) setAct(0); if (me.a === A.kick && me.at > 0.5) setAct(0); if (me.a === A.wave && me.at > 3) setAct(0); report(dt); } else { settle(dt); me.h = 2.6 + Math.sin(clock * 0.5) * 0.25; }
     smooth(dt); for (const o of others.values()) o.at += dt; placeCars(dt); sports.update(dt); prompt();
     if (playing) follow(dt); else { const a = 2.6, r = 3.1; camera.position.set(me.x + Math.sin(a) * r, me.y + 1.45, -(me.z + Math.cos(a) * r)); camera.lookAt(me.x, me.y + 1.02, -me.z); }
     for (const o of everyone()) if (o.v === null) o.ph += (Math.abs(o.s) * TAU * dt) / (1.15 + 0.26 * Math.abs(o.s));
     if (frame % 2 === 0 || !me.w) people.draw([...everyone().filter((o) => o.w === me.w && o.y > -40).map((o) => (o.v !== null && o.seat ? Object.assign(o.shown ||= {}, o.seat, { look: o.look, col: o === me ? null : o.shown?.col, at: 0, s: 0, ph: 0 }) : o)), ...(me.w ? [] : sports.bots())], clock); sports.held();
+    { const c = camera.position, inn = !me.w && campus.indoors([c.x, -c.z], me.f); campus.weather.tick(dt, camera, { ground: (x, z) => (campus.indoors([x, z], me.f) ? null : floorAt(x, z, me.f)[1]), inside: inn, off: !!me.w }); sound.rain((campus.weather.fall || 0) * (me.w ? 0.3 : inn ? 0.5 : 1)); }
     sound.engine(me.sp, me.v !== null ? kindOf(me.v) : null);
     if (world === campus && !first) { camera.getWorldDirection(dir); if (seen.distanceToSquared(camera.position) > 2.5 || seenD.distanceToSquared(dir) > 0.006) { seen.copy(camera.position); seenD.copy(dir); campus.update(camera, false); } }
     if (raw > 0.027 && raw < 0.15) slow++; else slow = Math.max(0, slow - 2); if (slow > 40 && ratio > (lite ? 1 : 0.8)) { slow = 0; ratio = Math.max(lite ? 1 : 0.8, ratio * 0.87); renderer.setPixelRatio(ratio); }
-    const warm = []; if (first) scene.traverse((o) => { if (o.isMesh && o.frustumCulled) { o.frustumCulled = false; warm.push(o); } }); renderer.render(world.scene, camera); for (const o of warm) o.frustumCulled = true; if (first) { first = false; renderer.shadowMap.autoUpdate = false; seen.set(1e9, 0, 0); $('loading').hidden = true; }
+    if (world === campus) { if (!first) shadows.before(me.x, me.y, me.z, me.v !== null ? me.sp : 0); grass.update(dt, playing ? camera.position.x + (me.x - camera.position.x) * 1.6 : me.x, playing ? -camera.position.z + (me.z + camera.position.z) * 1.6 : me.z, campus.weather.wet > 0.5 ? 1.7 : 1); }
+    const warm = []; if (first) scene.traverse((o) => { if (o.isMesh && o.frustumCulled) { o.frustumCulled = false; warm.push(o); } }); renderer.render(world.scene, camera); for (const o of warm) o.frustumCulled = true; if (shadows.after()) seen.set(1e9, 0, 0); if (first) { first = false; shadows.start(); seen.set(1e9, 0, 0); $('loading').hidden = true; }
     names(); frame++;
   }
   renderer.setAnimationLoop(tick);

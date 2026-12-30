@@ -1,4 +1,4 @@
-// Surfaces, sky and trees. Every texture is drawn here in code, so there are no image files to download.
+// Surfaces and trees. Every texture is drawn here in code; only the skies (sky/, weather.js) are photographs.
 const Look = (renderer, lite) => {
   let seed = 11;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
@@ -41,20 +41,38 @@ const Look = (renderer, lite) => {
   // Fine grain, big stains and rain streaks laid over any colour in world space, so no two walls look alike.
   const grime = { value: new THREE.CanvasTexture(paint((x, y, i) => [at(fine, x, y) * 150 + mid[i] * 105, big[i] * 255, at(mid, x * 3, y >> 3) * 255])) };
   grime.value.wrapS = grime.value.wrapT = THREE.RepeatWrapping; grime.value.anisotropy = 4;
-  function surface(o = {}, { grain = 1, foot = true, close = false, road = false } = {}) { // close = grit you can see at your feet; with vertex colours it also frays the edge of a patch
-    const m = new THREE.MeshLambertMaterial(o);
-    m.onBeforeCompile = (s) => {
-      s.uniforms.grime = grime;
+  const wet = { now: { value: 0 }, t: { value: 0 } }; // rain: how wet the ground is, and time for the ripples (set by weather.js)
+  // Physically based material: roughness decides how sharply it mirrors the HDRI sky. The soft light from the sky comes from the hemisphere light, and only the sky map is mirrored (three.js would also mirror the hemisphere light as a flat white sky).
+  const mirrorOnly = '#ifdef RE_IndirectSpecular\nradiance = vec3(0.0);\n#endif\n' + THREE.ShaderChunk.lights_fragment_maps.replace(/irradiance\s*\+=\s*getIBLIrradiance[^;]*;/i, ''), pbr = (o, more) => { const m = new THREE.MeshStandardMaterial({ roughness: 0.8, ...o }); m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_maps>', mirrorOnly); more?.(s); }; m.customProgramCacheKey = () => 'pbr'; return m; };
+  // Relief: a normal map worked out from the picture itself (dark joints and cracks lie low, pale stones stand out). slope = how steep it is on average.
+  function reliefOf(c, slope, size = lite ? 256 : 512) {
+    const s = canvas(size, size, (g) => g.drawImage(c, 0, 0, size, size)), g = s.getContext('2d'), im = g.getImageData(0, 0, size, size), d = im.data, h = new Float32Array(size * size), m = size - 1, nx = new Float32Array(h.length), ny = new Float32Array(h.length); let sum = 0;
+    for (let i = 0; i < h.length; i++) h[i] = d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11;
+    const H = (x, y) => h[(y & m) * size + (x & m)]; for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const i = y * size + x; nx[i] = 2 * (H(x - 1, y) - H(x + 1, y)) + H(x - 1, y - 1) - H(x + 1, y - 1) + H(x - 1, y + 1) - H(x + 1, y + 1); ny[i] = 2 * (H(x, y + 1) - H(x, y - 1)) + H(x - 1, y + 1) - H(x - 1, y - 1) + H(x + 1, y + 1) - H(x + 1, y - 1); sum += nx[i] ** 2 + ny[i] ** 2; }
+    const k = slope / (Math.sqrt(sum / h.length) || 1); for (let i = 0; i < h.length; i++) { const x = clamp(nx[i] * k, -2, 2), y = clamp(ny[i] * k, -2, 2), l = Math.hypot(x, y, 1); d[i * 4] = (x / l) * 127 + 128; d[i * 4 + 1] = (y / l) * 127 + 128; d[i * 4 + 2] = 127 / l + 128; d[i * 4 + 3] = 255; }
+    g.putImageData(im, 0, 0); const t = texture(s, true); t.colorSpace = THREE.NoColorSpace; return t;
+  }
+  const plaster = { value: reliefOf(grime.value.image, 0.11) }; // fine unevenness for every wall, kerb and slab without a picture of its own
+  function surface(o = {}, { grain = 1, foot = true, close = false, road = false, relief = null } = {}) { // close = grit you can see at your feet; with vertex colours it also frays the edge of a patch
+    const m = pbr({ envMapIntensity: 0.75, ...o }, (s) => {
+      s.uniforms.grime = grime; s.uniforms.wet = wet.now; s.uniforms.wetT = wet.t; s.uniforms.relief = relief ? { value: relief } : plaster;
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vG;').replace('#include <project_vertex>', `#include <project_vertex>
         vec4 gw = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
           gw = instanceMatrix * gw;
         #endif
         vG = (modelMatrix * gw).xyz;`);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vG; uniform sampler2D grime;').replace('#include <color_fragment>', `#include <color_fragment>
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vG; uniform sampler2D grime, relief; uniform float wet, wetT;')
+      .replace(mirrorOnly, mirrorOnly + '\nif (wet > 0.0 && up) { irradiance *= 1.0 - wet * mix(0.1, 0.5, puddle); radiance *= 1.0 + 0.7 * puddle * wet; }') // water lets little soft light back out: it mirrors
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = clamp(roughnessFactor + (0.5 - grain) * 0.16, 0.05, 1.0); if (up) roughnessFactor = mix(roughnessFactor, mix(0.4, 0.05, puddle), wet);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { vec3 b = texture2D(relief, ${relief && o.map ? 'vMapUv' : 'gu * 0.43'}).xyz * 2.0 - 1.0; b.xy *= 1.0 - 0.96 * puddle * wet; if (puddle > 0.0) b.xy += (texture2D(grime, vG.xz * 1.7 + wetT * vec2(0.31, 0.23)).rb - 0.5) * 0.05 * puddle * wet;
+          vec3 w = up ? vec3(b.x, 0.0, -b.y) : gn.x > gn.z ? vec3(0.0, b.y, b.x) : vec3(b.xy, 0.0); normal = normalize(normal + (viewMatrix * vec4(w, 0.0)).xyz); }`).replace('#include <color_fragment>', `#include <color_fragment>
         vec3 gn = abs(normalize(cross(dFdx(vG), dFdy(vG))));
         bool up = gn.y > 0.6; vec2 gu = up ? vG.xz : (gn.x > gn.z ? vG.zy : vG.xy);
         float stain = texture2D(grime, gu * 0.017).g, grain = texture2D(grime, gu * ${close ? '2.3' : '0.31'}).r;
+        float puddle = wet > 0.0 && up ? smoothstep(0.49, 0.59, texture2D(grime, vG.xz * 0.023 + 0.2).g * 0.72 + texture2D(grime, vG.xz * 0.12).r * 0.28) : 0.0; if (up) diffuseColor.rgb *= 1.0 - wet * mix(0.34, 0.6, puddle);
         diffuseColor.rgb *= (0.85 + 0.27 * stain) * mix(1.0, 0.86 + 0.27 * grain, ${grain.toFixed(2)});
         ${close ? 'diffuseColor.rgb *= 0.84 + 0.32 * grain;' : ''}${close && o.vertexColors ? 'diffuseColor.a = smoothstep(0.3, 0.72, diffuseColor.a + (texture2D(grime, gu * 0.09).r - 0.5) * 0.9 + (stain - 0.5) * 0.5);' : ''}
         ${road ? `{ // worn tarmac: damp patches with sharp edges, paler repairs, a dusty bloom
@@ -62,8 +80,8 @@ const Look = (renderer, lite) => {
           diffuseColor.rgb *= mix(vec3(1.0), vec3(0.86, 0.86, 0.86), smoothstep(0.55, 0.66, a) * 0.8) * mix(vec3(1.0), vec3(1.08, 1.065, 1.04), smoothstep(0.56, 0.66, b));
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.33, 0.27, 0.2), smoothstep(0.5, 0.8, texture2D(grime, gu * 0.083 + 0.61).g) * 0.16); }` : ''}
         ${foot ? `if (!up) { diffuseColor.rgb *= 1.0 - 0.16 * texture2D(grime, vec2(gu.x * 0.09, gu.y * 0.012)).b; diffuseColor.rgb *= mix(vec3(0.74, 0.7, 0.64), vec3(1.0), smoothstep(-0.1, 1.5, vG.y)); }` : ''}`);
-    };
-    m.customProgramCacheKey = () => `surface${grain}${foot}${close}${road}${!!o.vertexColors}`;
+    }); m.userData.surface = true;
+    m.customProgramCacheKey = () => `surface${grain}${foot}${close}${road}${!!o.vertexColors}${!!relief}`;
     return m;
   }
 
@@ -146,40 +164,24 @@ const Look = (renderer, lite) => {
     tile: [2, () => blocks(3, 3, () => pick(['#8f9793', '#99a19d', '#878f8b']), '#54524e', false)],
     brick: [1.6, () => blocks(7, 20, () => pick(['#a04a33', '#a9553b', '#8f412d', '#b2614a']), '#c0b3a2')],
   };
+  const FEEL = { // [how uneven, how rough]
+    earth: [0.32, 0.95], dry: [0.38, 0.95], field: [0.42, 0.95], soil: [0.3, 0.95], lawn: [0.5, 0.9], turf: [0.42, 0.9], clay: [0.24, 0.92], concrete: [0.14, 0.78], asphalt: [0.2, 0.8], weave: [0.2, 0.7], footpath: [0.16, 0.72], path: [0.26, 0.92], redearth: [0.24, 0.95],
+    yard: [0.2, 0.7], dust: [0.28, 0.95], worn: [0.26, 0.86], zig: [0.24, 0.7], uni: [0.24, 0.72], stamp: [0.22, 0.6], paver: [0.24, 0.7], slab: [0.16, 0.62], tile: [0.1, 0.4], brick: [0.28, 0.82],
+  };
   const made = {};
   // The kerbed roads lie lower than the ground beside them. `sunk` = a picture of those roads (red = tarmac, green = concrete, blue = a hole for a lower floor); ordinary ground is cut away there, and the road surface is drawn only there.
   const sunk = { map: { value: null }, box: { value: new THREE.Vector4(0, 0, 0, 0) } }, KEEP = { out: 'max(k.r, max(k.g, k.b)) > 0.5', road: 'k.r < 0.5', park: 'k.g < 0.5 || k.r > 0.5' };
   const clip = (m, mode) => { const before = m.onBeforeCompile, key = m.customProgramCacheKey(); m.onBeforeCompile = (s) => { before(s); s.uniforms.sunkMap = sunk.map; s.uniforms.sunkBox = sunk.box; s.fragmentShader = s.fragmentShader.replace('void main() {', `uniform sampler2D sunkMap; uniform vec4 sunkBox;
     void main() { { vec2 q = (vec2(vG.x, -vG.z) - sunkBox.xy) * sunkBox.zw; vec4 k = q.x > 0.0 && q.y > 0.0 && q.x < 1.0 && q.y < 1.0 ? texture2D(sunkMap, q) : vec4(0.0); if (${KEEP[mode]}) discard; }`); }; m.customProgramCacheKey = () => key + mode; return m; };
-  const ground = (kind, mode = 'out') => made[kind + mode] ||= (() => { const [metres, draw] = GROUND[kind], t = texture(draw(), true); t.repeat.set(1 / metres, 1 / metres); const m = surface({ map: t }, { grain: kind === 'asphalt' ? 0.2 : 0.35, foot: false, close: true, road: kind === 'asphalt' }); if (mode === 'free') return m; return clip(m, mode); })();
-  const fringe = (kind) => made[kind + '~'] ||= clip(surface({ map: ground(kind).map, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }, { grain: 0.35, foot: false, close: true }), 'out');
-
-  // ---------- sky ----------
-  function sky(forGlass) { // forGlass adds a tree line, which windows then reflect
-    const W = forGlass ? 256 : 1024, H = W / 2, top = hex('#5b93c6'), low = hex('#e2e9ea'), land = hex('#8b8f6a'), tree = hex('#39512a');
-    const t = texture(canvas(W, H, (g) => {
-      const im = g.createImageData(W, H), d = im.data;
-      for (let y = 0; y < H; y++) { const el = Math.PI * (0.5 - (y + 0.5) / H); for (let x = 0; x < W; x++) {
-        const az = (x / W) * 6.28318, i = (y * W + x) * 4; let c;
-        if (el > 0) {
-          const s = Math.pow(clamp(el / 1.3), 0.5); c = [0, 1, 2].map((k) => mix(low[k], top[k], s));
-          const r = 95 / (Math.sin(el) + 0.12), u = Math.cos(az) * r + 700, v = Math.sin(az) * r + 700; // flat cloud layer seen in perspective
-          const n = at(big, u, v) * 0.72 + at(mid, u * 1.7, v * 1.7) * 0.28, a = ease(0.5, 0.82, n) * ease(0.02, 0.3, el) * 0.85, shade = 236 + 19 * at(big, u + 9, v + 14); c = c.map((q) => mix(q, shade, a));
-          if (forGlass && el < 0.13 + 0.09 * at(mid, x * 6, 40)) c = tree;
-        } else { const s = ease(0, 0.5, -el); c = low.map((q, k) => mix(q, land[k], s)); if (forGlass) c = [120, 116, 100]; }
-        d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;
-      } }
-      g.putImageData(im, 0, 0);
-    }));
-    t.mapping = THREE.EquirectangularReflectionMapping; return t;
-  }
+  const ground = (kind, mode = 'out') => made[kind + mode] ||= (() => { const [metres, draw] = GROUND[kind], pic = draw(), t = texture(pic, true), [slope, roughness] = FEEL[kind] || [0.24, 0.85], n = reliefOf(pic, slope); t.repeat.set(1 / metres, 1 / metres); const m = surface({ map: t, roughness }, { relief: n, grain: kind === 'asphalt' ? 0.2 : 0.35, foot: false, close: true, road: kind === 'asphalt' }); if (mode === 'free') return m; return clip(m, mode); })();
+  const fringe = (kind) => made[kind + '~'] ||= clip(surface({ map: ground(kind).map, roughness: 0.92, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }, { grain: 0.35, foot: false, close: true }), 'out');
 
   // ---------- trees ----------
   // A crown is a cloud of leaf cards. Cards are shaded as if they were on a round crown, which is what makes them read as foliage.
   function cutout(size, draw, edge) { // keeps the leaf colour under transparent pixels, so edges do not turn black in the distance
-    const im = canvas(size, size, draw).getContext('2d').getImageData(0, 0, size, size), d = new Uint8Array(im.data.buffer), e = hex(edge);
+    const c = canvas(size, size, draw), im = c.getContext('2d').getImageData(0, 0, size, size), d = new Uint8Array(im.data.buffer), e = hex(edge);
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const i = (y * size + x) * 4; if (d[i + 3] < 12) { d[i] = e[0]; d[i + 1] = e[1]; d[i + 2] = e[2]; } }
-    const t = new THREE.DataTexture(d, size, size); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+    const t = new THREE.DataTexture(d, size, size); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.needsUpdate = true; t.relief = reliefOf(c, 0.5, 256); return t; // relief = the blades and leaves stand up from the card
   }
   const leafMap = cutout(256, (g, s) => {
     for (let i = 0; i < 210; i++) {
@@ -199,9 +201,9 @@ const Look = (renderer, lite) => {
     }
     g.fillStyle = '#6f7a3c'; g.fillRect(0, s / 2 - 2.5, s - 22, 5);
   }, '#3c5122');
-  const foliage = (map, cut = 0.42) => {
+  const foliage = (map, cut = 0.42) => { // not PBR on purpose: its mirror term turns the rim of a crown dark
     const m = new THREE.MeshLambertMaterial({ map, vertexColors: true, side: THREE.DoubleSide, alphaTest: cut, alphaToCoverage: true });
-    m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'); };
+    m.onBeforeCompile = (s) => { s.uniforms.leafRelief = { value: map.relief }; s.fragmentShader = '#define LEAF\n' + s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D leafRelief;').replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(normalize(vNormal) + vec3(texture2D(leafRelief, vMapUv).xy * 2.0 - 1.0, 0.0) * 0.75); vec3 nonPerturbedNormal = normal;'); };
     m.customProgramCacheKey = () => 'foliage'; return m;
   };
   const builder = () => { const pos = [], nor = [], uv = [], col = [], idx = []; return {
@@ -249,7 +251,7 @@ const Look = (renderer, lite) => {
   };
   // plants: { treeA: [[east, north, scale, tint?], ...], ... }. Returns update(camera), which keeps full detail only where you can see it.
   function forest(scene, plants, extra = []) { // extra = vehicle sets, sorted the same way at their own distance
-    const leaf = foliage(leafMap), petal = foliage(bloomMap), frond = foliage(frondMap, 0.24), bark = surface({ map: barkMap }, { grain: 0.3 }), sets = [...extra];
+    const leaf = foliage(leafMap), petal = foliage(bloomMap), frond = foliage(frondMap, 0.24), bark = surface({ map: barkMap, roughness: 0.92 }, { grain: 0.3, relief: reliefOf(barkMap.image, 0.45) }), sets = [...extra];
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3();
     for (const [kind, [near, far, wood]] of Object.entries(SPECIES)) {
       const list = plants[kind] || [], n = list.length; if (!n) continue;
@@ -261,14 +263,14 @@ const Look = (renderer, lite) => {
       sets.push({ list, m, c, a, b, w });
     }
     const dir = new THREE.Vector3();
-    return (camera, near) => { // sort every plant into near, far or out of view
+    return (camera, near, all = false) => { // sort every plant into near, far or out of view (all = also behind you, for the shadows)
       camera.getWorldDirection(dir); const { x, y, z } = camera.position, cos = Math.cos(Math.min(1.5, Math.atan(Math.tan((camera.fov * Math.PI) / 360) * Math.hypot(1, camera.aspect)) + 0.22));
       let seen = 0;
       for (const s of sets) {
         let i0 = 0, i1 = 0, iw = 0; const swap = s.near ? (s.near * near) / 48 : near;
         for (let i = 0; i < s.list.length; i++) {
           const dx = s.m[i * 16 + 12] - x, dy = 3 - y, dz = s.m[i * 16 + 14] - z, d = Math.hypot(dx, dy, dz);
-          if (d > 14 && (dx * dir.x + dy * dir.y + dz * dir.z) / d < cos) continue;
+          if (!all && d > 14 && (dx * dir.x + dy * dir.y + dz * dir.z) / d < cos) continue;
           const isNear = d < swap, t = isNear ? s.a : s.b, j = isNear ? i0++ : i1++, sub = s.m.subarray(i * 16, i * 16 + 16);
           t.instanceMatrix.array.set(sub, j * 16); t.instanceColor.array.set(s.c.subarray(i * 3, i * 3 + 3), j * 3); seen++;
           if (s.w && d < near * 5) s.w.instanceMatrix.array.set(sub, iw++ * 16);
@@ -286,5 +288,5 @@ const Look = (renderer, lite) => {
   }
 
   const leaves = () => new THREE.Mesh(crown(low, 26, 0.72), leaves.mat ||= foliage(leafMap));
-  return { leaves, rnd, canvas, texture, surface, indoor, adapt, ground, sunk, fringe, sky, forest, treeline, mix, clamp };
+  return { leaves, rnd, canvas, texture, surface, indoor, adapt, ground, sunk, fringe, wet, pbr, relief: reliefOf, cutout, foliage, forest, treeline, mix, clamp };
 };
