@@ -104,7 +104,7 @@
 <script>
 // The loading screen: fetch the files, build the campus part by part, prepare the graphics. The bar follows the real work.
 (async () => {
-  const $ = (id) => document.getElementById(id), FILES = { 'vendor/three.js': 768, 'campus-data.js': 51, 'route.js': 4, 'walk.js': 2, 'sky/sun.js': 616, 'materials.js': 43, 'weather.js': 18, 'vehicles.js': 44, 'mainblock.js': 44, 'sculptures.js': 20, 'scene.js': 161, 'shadows.js': 5, 'grass.js': 7, 'water.js': 4, 'rooms.js': 31, 'person.js': 1436, 'people.js': 23, 'room.js': 24, 'sports.js': 28, 'game.js': 40 }; // KB, only used to share out the bar
+  const $ = (id) => document.getElementById(id), FILES = { 'vendor/three.js': 768, 'campus-data.js': 51, 'route.js': 4, 'walk.js': 2, 'sky/sun.js': 616, 'materials.js': 43, 'weather.js': 18, 'vehicles.js': 44, 'mainblock.js': 44, 'sculptures.js': 20, 'scene.js': 161, 'shadows.js': 5, 'air.js': 9, 'grass.js': 7, 'water.js': 4, 'rooms.js': 31, 'person.js': 1436, 'people.js': 23, 'room.js': 24, 'sports.js': 28, 'game.js': 40 }; // KB, only used to share out the bar
   const total = Object.values(FILES).reduce((a, b) => a + b), names = Object.keys(FILES), got = {}, GET = 0.45, BUILD = 0.4, PARTS = 16; let part = 0, shown = 0;
   const bar = (v, text) => { shown = Math.max(shown, Math.min(1, v)); const n = Math.round(shown * 100); $('bar').firstElementChild.style.transform = `translateX(${n - 100}%)`; $('bar').setAttribute('aria-valuenow', n); $('percent').textContent = n + '%'; if (text) $('stage').textContent = text; };
   const draw = () => new Promise((ok) => { const t = setTimeout(ok, 60); requestAnimationFrame(() => setTimeout(() => { clearTimeout(t); ok(); })); }); // lets the page show itself; a hidden tab gets no frames, so it does not wait for one

@@ -204,13 +204,14 @@ const Look = (renderer, lite) => {
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const i = (y * size + x) * 4; if (d[i + 3] < 12) { d[i] = e[0]; d[i + 1] = e[1]; d[i + 2] = e[2]; } }
     const t = new THREE.DataTexture(d, size, size); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.needsUpdate = true; t.relief = reliefOf(c, 0.5, 256); return t; // relief = the blades and leaves stand up from the card
   }
-  const leafMap = cutout(256, (g, s) => {
-    for (let i = 0; i < 210; i++) {
-      const a = rnd() * 6.283, r = Math.sqrt(rnd()) * s * 0.41, x = s / 2 + Math.cos(a) * r, y = s / 2 + Math.sin(a) * r, l = 13 + rnd() * 10, q = i / 210;
-      g.save(); g.translate(x, y); g.rotate(rnd() * 6.283); g.fillStyle = `hsl(${80 + rnd() * 24} ${25 + rnd() * 14}% ${13 + q * 15 + rnd() * 7}%)`;
-      g.beginPath(); g.moveTo(-l, 0); g.quadraticCurveTo(0, -l * 0.62, l, 0); g.quadraticCurveTo(0, l * 0.62, -l, 0); g.fill();
-      g.strokeStyle = 'rgba(210,225,160,.35)'; g.lineWidth = 0.9; g.beginPath(); g.moveTo(-l * 0.8, 0); g.lineTo(l * 0.8, 0); g.stroke(); g.restore();
-    }
+  const leafMap = cutout(lite ? 256 : 512, (g, s) => { // twigs with pointed leaves on both sides, darker ones behind and sunnier ones in front
+    const k = s / 512, leaf = (x, y, a, l, q) => {
+      const h = (rnd() < 0.05 ? 58 : 82) + rnd() * 20, t = 27 + rnd() * 16, v = 11 + q * 17 + rnd() * 7, w = l * (0.27 + rnd() * 0.06); g.save(); g.translate(x, y); g.rotate(a); g.scale(1, 0.75 + rnd() * 0.35);
+      for (const m of [-1, 1]) { const f = g.createLinearGradient(0, 0, l, 0); f.addColorStop(0, `hsl(${h} ${t}% ${v + (m > 0 ? 4 : 0) - 3}%)`); f.addColorStop(1, `hsl(${h - 6} ${t + 5}% ${v + (m > 0 ? 9 : 4)}%)`); g.fillStyle = f; g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(l * 0.18, m * w * 1.25, l * 0.62, m * w * 1.05, l, 0); g.closePath(); g.fill(); } // two halves folded along the rib
+      g.strokeStyle = `hsl(${h - 8} 34% ${v + 19}% / .75)`; g.lineWidth = 1.3 * k; g.beginPath(); g.moveTo(0, 0); g.lineTo(l * 0.95, 0); g.stroke(); g.lineWidth = 0.6 * k; g.globalAlpha = 0.5; g.beginPath(); for (let e = 0.2; e < 0.8; e += 0.16) for (const m of [-1, 1]) { g.moveTo(l * e, 0); g.lineTo(l * (e + 0.17), m * w * 0.62 * (1.1 - Math.abs(e - 0.4))); } g.stroke(); g.restore();
+    };
+    for (let i = 0, n = 26; i < n; i++) { const q = i / n, a = i * 2.39996 + rnd() * 0.5, r0 = s * (0.02 + rnd() * 0.2), len = s * (0.17 + rnd() * 0.09); let x = s / 2 + Math.cos(a) * r0, y = s / 2 + Math.sin(a) * r0, d = a + (rnd() - 0.5) * 0.7; const steps = 7, bend = (rnd() - 0.5) * 0.16;
+      for (let e = 0; e <= steps; e++) { const x1 = x + (Math.cos(d) * len) / steps, y1 = y + (Math.sin(d) * len) / steps, l = k * (41 - e * 1.6 + rnd() * 9); g.strokeStyle = `hsl(48 24% ${20 + q * 14}%)`; g.lineWidth = (2.6 - e * 0.25) * k; g.beginPath(); g.moveTo(x, y); g.lineTo(x1, y1); g.stroke(); if (e < steps) leaf(x, y, d + (e % 2 ? 1 : -1) * (0.75 + rnd() * 0.35), l, q); else leaf(x, y, d, l, q); x = x1; y = y1; d += bend; } }
   }, '#33491f');
   const bloomMap = cutout(256, (g, s) => { // bougainvillea: papery pink bracts over a few green leaves
     for (let i = 0; i < 420; i++) { const a = rnd() * 6.283, r = Math.sqrt(rnd()) * s * 0.41, q = i / 420, pink = rnd() < 0.15 + q * 0.55, l = pink ? 5 + rnd() * 4 : 9 + rnd() * 6; g.save(); g.translate(s / 2 + Math.cos(a) * r, s / 2 + Math.sin(a) * r); g.rotate(rnd() * 6.283); g.fillStyle = pink ? `hsl(${322 + rnd() * 16} ${46 + rnd() * 14}% ${38 + q * 16 + rnd() * 10}%)` : `hsl(${90 + rnd() * 20} 34% ${18 + rnd() * 12}%)`; g.beginPath(); g.moveTo(-l, 0); g.quadraticCurveTo(0, -l, l, 0); g.quadraticCurveTo(0, l, -l, 0); g.fill(); g.restore(); }
@@ -222,9 +223,26 @@ const Look = (renderer, lite) => {
     }
     g.fillStyle = '#6f7a3c'; g.fillRect(0, s / 2 - 2.5, s - 22, 5);
   }, '#3c5122');
+  // The wind moves everything that grows: whole trees lean and come back, gusts pass over the campus, leaves tremble. x, y = direction, z = strength, w = time; set by weather.js.
+  const wind = { value: new THREE.Vector4(-0.87, 0.49, 0.35, 0) }, SWAY = `uniform vec4 wind; vec3 sway(vec3 p, mat4 m, float tremble) {
+    float s2 = dot(m[0].xyz, m[0].xyz), h = max(0.0, p.y) * sqrt(s2), a = wind.w * 1.35 - dot(m[3].xz, wind.xy) * 0.22 + m[3].x * 0.07; vec3 w = (m * vec4(p, 1.0)).xyz, d = vec3(wind.x, 0.0, wind.y) * wind.z * h * h * 0.0021 * (0.55 + 0.6 * sin(a) + 0.3 * sin(a * 2.7 + m[3].z)); d.y -= dot(d.xz, d.xz) * 0.12;
+    d += tremble * min(1.6, 0.35 + wind.z) * 0.021 * vec3(sin(wind.w * 5.3 + w.x * 3.1 + w.y * 2.0), sin(wind.w * 6.7 + w.z * 3.7 + w.x), cos(wind.w * 4.7 + w.z * 2.9 - w.y * 2.3)); return p + (transpose(mat3(m)) * d) / s2; }`;
+  const swaying = (s, tremble) => { s.uniforms.wind = wind; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + SWAY).replace('#include <begin_vertex>', `#include <begin_vertex>
+    #ifdef USE_INSTANCING
+      transformed = sway(transformed, instanceMatrix, ${tremble.toFixed(1)});
+    #endif`); };
   const foliage = (map, cut = 0.42) => { // not PBR on purpose: its mirror term turns the rim of a crown dark
     const m = new THREE.MeshLambertMaterial({ map, vertexColors: true, side: THREE.DoubleSide, alphaTest: cut, alphaToCoverage: true });
-    m.onBeforeCompile = (s) => { s.uniforms.leafRelief = { value: map.relief }; s.fragmentShader = '#define LEAF\n' + s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D leafRelief;').replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(normalize(vNormal) + vec3(texture2D(leafRelief, vMapUv).xy * 2.0 - 1.0, 0.0) * 0.75); vec3 nonPerturbedNormal = normal;'); };
+    m.onBeforeCompile = (s) => { swaying(s, 1); s.uniforms.leafRelief = { value: map.relief }; s.uniforms.leafWet = wet.now; s.fragmentShader = '#define LEAF\n' + s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D leafRelief; uniform float leafWet;').replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(normalize(vNormal) + vec3(texture2D(leafRelief, vMapUv).xy * 2.0 - 1.0, 0.0) * 0.75); vec3 nonPerturbedNormal = normal;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 1.0 - 0.22 * leafWet;\n#ifdef LEAF\n{ vec3 e = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); diffuseColor.a *= smoothstep(0.1, 0.34, abs(dot(e, normalize(vViewPosition)))) * smoothstep(0.7, 2.2, length(vViewPosition)); }\n#endif').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      #if defined( LEAF ) && NUM_DIR_LIGHTS > 0
+      {
+        #ifndef LEAF_LIT
+          float leafLit = 1.0; // the map tour has plain shadows
+        #endif
+        vec3 L = directionalLights[0].direction, sunny = directionalLights[0].color * (0.22 + 0.78 * leafLit); float through = max(0.0, dot(-geometryViewDir, L)), shine = pow(max(0.0, dot(normal, normalize(L + geometryViewDir))), 26.0); // sunlight comes through a leaf warm and yellow-green; a waxy skin glints, more so when wet
+        reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.15, 1.25, 0.35) * sunny * (0.06 + 0.62 * through * through * through) * vColor.r + sunny * leafLit * shine * (0.028 + 0.06 * leafWet); }
+      #endif`); };
     m.customProgramCacheKey = () => 'foliage'; return m;
   };
   const builder = () => { const pos = [], nor = [], uv = [], col = [], idx = []; return {
@@ -283,15 +301,15 @@ const Look = (renderer, lite) => {
     trunk: [[0, -0.22, 0], [0.02, 0.6, 0.01], [0.06, 2, -0.02], [0.02, 3.6, 0.02], [0, 5.1, 0], [0, 6.5, 0]], r0: 0.165, r1: 0.035, flare: 0.15, roots: 4, limbs: [[2.5, 0.3, 0.95], [2.95, 2.5, 0.9], [3.3, 4.6, 0.95], [3.75, 1.35, 0.85], [4.15, 3.5, 0.8], [4.55, 5.6, 0.75], [5, 2.2, 0.6]].map(([y, a, l], i) => { const c = Math.cos(a), s = Math.sin(a), r = 0.068 - i * 0.005; return [[[0.04, y - 0.12, 0], [c * l * 0.4, y + 0.28, s * l * 0.4], [c * l * 0.85, y + 0.85, s * l * 0.85], [c * l, y + 1.45, s * l]], r, 0.018, [[0.5, c * 0.3 - s * 0.35, 0.45, s * 0.3 + c * 0.35], [0.72, c * 0.2 + s * 0.35, 0.4, s * 0.2 - c * 0.35]]]; }),
   }, trunkP = { trunk: [[0, -0.2, 0], [0.04, 1.4, 0.01], [0.13, 3.2, 0], [0.06, 5, 0], [0, 6.45, 0]], r0: 0.125, r1: 0.085, flare: 0.11, rings: 34 }; // palm: ringed stem, swollen at the foot
   const SPECIES = { // near leaves, far leaves, wood
-    treeA: [() => crown(wide, lite ? 95 : 135, 1.5), () => crown(wide, 26, 2.9), trunkA],
-    treeB: [() => crown(tall, lite ? 80 : 110, 1.35), () => crown(tall, 20, 2.6), trunkB],
+    treeA: [() => crown(wide, lite ? 95 : 165, 1.42), () => crown(wide, 26, 2.9), trunkA],
+    treeB: [() => crown(tall, lite ? 80 : 130, 1.3), () => crown(tall, 20, 2.6), trunkB],
     bush: [() => crown(low, 26, 0.72), () => crown(low, 9, 1.1), null],
     bloom: [() => crown(low, 34, 0.8), () => crown(low, 11, 1.15), null],
     palm: [() => palmLeaves(18, 4), () => palmLeaves(12, 2), trunkP],
   };
   // plants: { treeA: [[east, north, scale, tint?], ...], ... }. Returns update(camera), which keeps full detail only where you can see it.
   function forest(scene, plants, extra = []) { // extra = vehicle sets, sorted the same way at their own distance
-    const leaf = foliage(leafMap), petal = foliage(bloomMap), frond = foliage(frondMap, 0.24), bark = surface({ map: barkMap, roughness: 0.92 }, { grain: 0.3, relief: reliefOf(barkMap.image, 0.45) }), sets = [...extra];
+    const leaf = foliage(leafMap), petal = foliage(bloomMap), frond = foliage(frondMap, 0.24), bark = surface({ map: barkMap, roughness: 0.92 }, { grain: 0.3, relief: reliefOf(barkMap.image, 0.45) }), sets = [...extra]; { const before = bark.onBeforeCompile, key = bark.customProgramCacheKey(); bark.onBeforeCompile = (s) => { before(s); swaying(s, 0); }; bark.customProgramCacheKey = () => key + 'sway'; }
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3();
     for (const [kind, [near, far, stem]] of Object.entries(SPECIES)) {
       const list = plants[kind] || [], n = list.length; if (!n) continue;
@@ -328,5 +346,5 @@ const Look = (renderer, lite) => {
   }
 
   const leaves = () => new THREE.Mesh(crown(low, 26, 0.72), leaves.mat ||= foliage(leafMap));
-  return { leaves, rnd, canvas, texture, surface, indoor, adapt, ground, sunk, fringe, wet, water, pbr, relief: reliefOf, cutout, foliage, forest, treeline, mix, clamp };
+  return { leaves, rnd, canvas, texture, surface, indoor, adapt, ground, sunk, fringe, wet, wind, water, pbr, relief: reliefOf, cutout, foliage, forest, treeline, mix, clamp };
 };

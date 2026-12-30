@@ -10,10 +10,10 @@ const Grass = ({ campus, look, lite }) => {
   }
   const px = g.getImageData(0, 0, c.width, c.height).data, grows = (x, z) => { const i = Math.floor((x - W) * K), j = Math.floor((N - z) * K); return i < 0 || j < 0 || i >= c.width || j >= c.height ? 0 : px[(j * c.width + i) * 4]; };
   const blades = look.cutout(128, (q, s) => { for (let i = 0; i < 58; i++) { const x = 10 + look.rnd() * (s - 20), h = s * (0.35 + look.rnd() ** 1.5 * 0.62), lean = (look.rnd() - 0.5) * 46, w = 1.5 + look.rnd() * 1.5, f = q.createLinearGradient(0, s, 0, s - h), v = 150 + look.rnd() * 80; f.addColorStop(0, `rgb(${v * 0.72},${v * 0.74},${v * 0.62})`); f.addColorStop(1, `rgb(${v},${v},${v * 0.86})`); q.fillStyle = f; q.beginPath(); q.moveTo(x - w, s); q.quadraticCurveTo(x - w * 0.6 + lean * 0.3, s - h * 0.6, x + lean, s - h); q.quadraticCurveTo(x + w * 0.8 + lean * 0.3, s - h * 0.55, x + w, s); q.fill(); } }, '#8d9078');
-  const R = lite ? 9 : 14, STEP = lite ? 0.42 : 0.29, MAX = lite ? 1700 : 7000, time = { value: 0 }, wind = { value: 1 }, mat = look.foliage(blades, 0.38), base = mat.onBeforeCompile;
-  mat.onBeforeCompile = (s) => { base(s); s.fragmentShader = s.fragmentShader.replace('#define LEAF', ''); s.uniforms.time = time; s.uniforms.wind = wind; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float time, wind;').replace('#include <begin_vertex>', `#include <begin_vertex>
+  const R = lite ? 9 : 14, STEP = lite ? 0.42 : 0.29, MAX = lite ? 1700 : 7000, mat = look.foliage(blades, 0.38), base = mat.onBeforeCompile;
+  mat.onBeforeCompile = (s) => { base(s); s.fragmentShader = s.fragmentShader.replace('#define LEAF', ''); s.vertexShader = s.vertexShader.replace('transformed = sway(transformed, instanceMatrix, 1.0);', `
     vec2 foot = vec2(instanceMatrix[3][0], instanceMatrix[3][2]); transformed *= 1.0 - smoothstep(${(R * 0.62).toFixed(1)}, ${R.toFixed(1)}, distance(foot, cameraPosition.xz)); // grows in as you come nearer
-    transformed.xz += position.y * position.y * wind * vec2(sin(time * 1.9 + foot.x * 0.9 + foot.y * 0.6), cos(time * 1.4 + foot.y * 1.1)) * 0.11;`); }; mat.customProgramCacheKey = () => 'grass';
+    transformed.xz += position.y * position.y * (wind.xy * wind.z * 0.16 + (0.35 + wind.z) * 0.09 * vec2(sin(wind.w * 1.9 - dot(foot, wind.xy) * 0.9), cos(wind.w * 1.4 + foot.y * 1.1)));`); }; mat.customProgramCacheKey = () => 'grass';
   const b = [], n = [], u = [], col = [], idx = []; for (const a of [0, 1.05, 2.1]) { const k = b.length / 3, x = Math.cos(a) / 2, z = Math.sin(a) / 2; b.push(-x, 0, -z, x, 0, z, x, 1, z, -x, 1, -z); for (let i = 0; i < 4; i++) { n.push(0, 1, 0); col.push(1, 1, 1); } u.push(0, 1, 1, 1, 1, 0, 0, 0); /* the picture's first row is its top */ idx.push(k, k + 1, k + 2, k, k + 2, k + 3); }
   const geo = new THREE.BufferGeometry(); for (const [k, a, s] of [['position', b, 3], ['normal', n, 3], ['uv', u, 2], ['color', col, 3]]) geo.setAttribute(k, new THREE.Float32BufferAttribute(a, s)); geo.setIndex(idx);
   const mesh = new THREE.InstancedMesh(geo, mat, MAX), M = new THREE.Matrix4(), T = new THREE.Matrix4(), C = new THREE.Color(); mesh.setColorAt(0, C); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = false; mesh.count = 0; campus.scene.add(mesh);
@@ -33,7 +33,7 @@ const Grass = ({ campus, look, lite }) => {
     }
     cells = next; mesh.count = k; mesh.instanceMatrix.array.set(place.subarray(0, k * 16)); mesh.instanceColor.array.set(tint.subarray(0, k * 3)); for (const [q, n] of [[mesh.instanceMatrix, 16], [mesh.instanceColor, 3]]) { q.clearUpdateRanges(); q.addUpdateRange(0, k * n); q.needsUpdate = true; }
   }
-  return { mesh, grows, update(dt, x, z, breeze) {
-    time.value += dt; wind.value = breeze; const gone = Math.hypot(x - at[0], z - at[1]); if (gone > R) job = null; if (!job && gone > 1.5) { at = [x, z]; job = plant(x, z); if (gone > R) { while (!job.next().done); job = null; } } if (job && job.next().done) job = null;
+  return { mesh, grows, update(x, z) {
+    const gone = Math.hypot(x - at[0], z - at[1]); if (gone > R) job = null; if (!job && gone > 1.5) { at = [x, z]; job = plant(x, z); if (gone > R) { while (!job.next().done); job = null; } } if (job && job.next().done) job = null;
   } };
 };

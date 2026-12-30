@@ -7,11 +7,18 @@
   float sunSpot(sampler2DShadow m, vec2 r, vec3 c) { float phi = interleavedGradientNoise(gl_FragCoord.xy) * PI2; return (texture(m, vec3(c.xy + vogelDiskSample(0, 3, phi) * r, c.z)) + texture(m, vec3(c.xy + vogelDiskSample(1, 3, phi) * r, c.z)) + texture(m, vec3(c.xy + vogelDiskSample(2, 3, phi) * r, c.z))) / 3.0; }
 #endif
 `;
-  THREE.ShaderChunk.lights_fragment_begin = c.slice(0, i) + `#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 1 && defined( RE_Direct )
+  THREE.ShaderChunk.lights_fragment_begin = c.slice(0, i) + `float leafLit = 1.0; // is this leaf in the sun
+#define LEAF_LIT
+#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 1 && defined( RE_Direct )
     { DirectionalLight theSun = directionalLights[0]; getDirectionalLightInfo(theSun, directLight);
-      if (directLight.visible && receiveShadow && dot(geometryNormal, directLight.direction) > 0.0) { float lit;
+      #ifdef LEAF
+        #define FACES true
+      #else
+        #define FACES dot(geometryNormal, directLight.direction) > 0.0
+      #endif
+      if (directLight.visible && receiveShadow && (FACES)) { float lit;
         #if defined( LEAF ) // layer upon layer of leaves: the big map is enough
-          lit = ${pick(0)};
+          lit = leafLit = ${pick(0)};
         #elif NUM_DIR_LIGHT_SHADOWS > 2
           vec2 e = abs(vDirectionalShadowCoord[2].xy - 0.5); float edge = smoothstep(0.43, 0.5, max(e.x, e.y));
           lit = edge <= 0.0 ? ${close(2)} : edge >= 1.0 ? ${pick(0)} : mix(${close(2)}, ${pick(0)}, edge);

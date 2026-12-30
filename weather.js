@@ -40,13 +40,13 @@ const Weather = ({ renderer, scene, sun, probe, horizon, look, lite }) => {
   relight(null, null, 0); scene.environment = map.texture;
 
   // ---------- the sky you see ----------
-  const U = { a: { value: blank }, b: { value: blank }, ra: { value: 1 }, rb: { value: 1 }, k: { value: 0 }, fog: { value: rgb('#c9d4dc') }, flash: { value: 0 }, drift: { value: 0 } };
+  const U = { a: { value: blank }, b: { value: blank }, ra: { value: 1 }, rb: { value: 1 }, k: { value: 0 }, fog: { value: rgb('#c9d4dc') }, flash: { value: 0 }, boltAt: { value: new THREE.Vector3(0, 1, 0) }, drift: { value: 0 } }, D3 = new THREE.Vector3();
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), new THREE.ShaderMaterial({ uniforms: U, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false,
     vertexShader: 'varying vec3 d; void main() { d = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = p.xyww; }',
-    fragmentShader: `varying vec3 d; uniform sampler2D a, b; uniform float ra, rb, k, flash, drift; uniform vec3 fog;
+    fragmentShader: `varying vec3 d; uniform sampler2D a, b; uniform float ra, rb, k, flash, drift; uniform vec3 fog, boltAt;
       vec3 pick(sampler2D t, float rows, vec2 q) { return texture2D(t, vec2(q.x, 1.0 - min(q.y / rows, 0.985))).rgb; }
       void main() { vec3 n = normalize(d); vec2 q = vec2(atan(n.z, n.x) * 0.15915494 + 0.5, 0.5 - asin(clamp(n.y, -1.0, 1.0)) * 0.31830989);
-        vec3 c = mix(pick(a, ra, q + vec2(drift, 0.0)), pick(b, rb, q + vec2(drift, 0.0)), k); gl_FragColor = vec4(mix(fog, c, smoothstep(-0.005, 0.11, n.y)) + flash * 0.35, 1.0); }` }));
+        vec3 c = mix(pick(a, ra, q + vec2(drift, 0.0)), pick(b, rb, q + vec2(drift, 0.0)), k); gl_FragColor = vec4(mix(fog, c, smoothstep(-0.005, 0.11, n.y)) * (1.0 + flash * (0.12 + 0.75 * exp((dot(n, boltAt) - 1.0) * 16.0))) + flash * vec3(0.03, 0.035, 0.07), 1.0); }` }));
   dome.frustumCulled = false; dome.renderOrder = 3; scene.add(dome); scene.background = null; // drawn after the campus, so only where nothing hides it
 
   const api = { onThunder: null, get kind() { return kind; }, get wet() { return wetness; } };
@@ -88,8 +88,18 @@ const Weather = ({ renderer, scene, sun, probe, horizon, look, lite }) => {
         vec3 w = vec3(p.x, y + 0.004, p.y), side = normalize(vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0])); w += side * position.x * 0.055 + vec3(0.0, position.y * 0.085, 0.0); al = much * step(seed.y, much) * smoothstep(1.2, 2.2, far) * (1.0 - smoothstep(7.5, 9.5, far)) * step(y, cameraPosition.y); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
     fragmentShader: `varying vec2 q; varying float age, al, h; uniform vec3 light; void main() { float a = 0.0; for (int i = 0; i < 6; i++) { float d = (float(i) - 2.5) * 0.36 + (h - 0.5) * 0.25, up = 0.55 + 0.45 * fract(h * 7.0 + float(i) * 0.37); vec2 c = vec2(d * age * 0.95, 3.6 * up * age * (1.0 - age)); a += smoothstep(0.13, 0.03, length((q - c) * vec2(1.0, 0.9))); } a += (1.0 - age) * smoothstep(0.32, 0.0, abs(q.y - 0.06)) * smoothstep(0.35 + age * 0.5, 0.0, abs(q.x)) * 0.35; gl_FragColor = vec4(light * 1.25, min(1.0, a) * al * (1.0 - age * age) * 0.7); }` })), 5);
 
+  // ---------- lightning ---------- a crooked path from the cloud to the ground with side branches, new every time; the clouds round it light up from inside
+  const BOLT = { amount: { value: 0 } }, fork = put(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({ uniforms: BOLT, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, blending: THREE.AdditiveBlending, vertexShader: 'attribute vec2 edge; varying vec2 e; void main() { e = edge; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec2 e; uniform float amount; void main() { float x = e.x * e.x; gl_FragColor = vec4((vec3(1.0) * exp(-x * 420.0) + vec3(0.5, 0.6, 1.0) * 0.38 * exp(-x * 9.0) * (1.0 - x)) * e.y * amount, 1.0); }' })), 4);
+  function lightning(camera) {
+    camera.getWorldDirection(D3); const a = Math.atan2(D3.x, -D3.z) + (Math.random() - 0.5) * 1.5, far = 420 + Math.random() * 520, cx = camera.position.x + Math.sin(a) * far, cz = camera.position.z - Math.cos(a) * far, rx = Math.cos(a), rz = Math.sin(a), pos = [], edge = [], idx = [];
+    const path = (u, y, u1, y1, power, depth) => { let pts = [[u, y], [u1, y1]]; for (let n = 0, j = Math.hypot(u1 - u, y1 - y) * 0.17; n < 6; n++, j *= 0.55) pts = pts.flatMap((p, i) => (i ? [[(pts[i - 1][0] + p[0]) / 2 + (Math.random() - 0.5) * 2 * j, (pts[i - 1][1] + p[1]) / 2 + (Math.random() - 0.5) * 0.7 * j], p] : [p]));
+      const w = far * 0.02 * (0.45 + 0.55 * power), b = pos.length / 3; pts.forEach(([s, h], i) => { const q = pts[Math.min(i + 1, pts.length - 1)], o = pts[Math.max(i - 1, 0)], l = Math.hypot(q[0] - o[0], q[1] - o[1]) || 1, nx = -(q[1] - o[1]) / l, ny = (q[0] - o[0]) / l, v = power * (depth ? 1 - i / pts.length : 1); for (const m of [-1, 1]) { const S = s + nx * w * m; pos.push(cx + rx * S, h + ny * w * m, cz + rz * S); edge.push(m, v); } if (i) { const k = b + i * 2; idx.push(k - 2, k - 1, k, k, k - 1, k + 1); } });
+      if (depth < 2) for (let i = 0; i < (depth ? 2 : 6); i++) { const p = pts[Math.floor(pts.length * (0.12 + Math.random() * 0.6))], side = Math.random() < 0.5 ? -1 : 1, L = (y - y1) * (0.16 + Math.random() * 0.22); path(p[0], p[1], p[0] + side * L * (0.5 + Math.random() * 0.6), p[1] - L, power * 0.42, depth + 1); } };
+    path(0, far * 0.52, (Math.random() - 0.5) * far * 0.22, -4, 1, 0); const g = fork.geometry; g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('edge', new THREE.Float32BufferAttribute(edge, 2)); g.setIndex(idx); U.boltAt.value.set(cx - camera.position.x, far * 0.42, cz - camera.position.z).normalize(); return far;
+  }
+
   // ---------- change ----------
-  let from = null, to = null, k = 1, lit = -1, kind = null, clock = 0, bolt = 14, flash = 0, wetness = 0, want = null, gust = 0; const still = matchMedia('(prefers-reduced-motion: reduce)').matches, mix = (a, b) => a + (b - a) * k, ca = C(0), blend = (c, a, b) => c.copy(ca.set(a)).lerp(C(b), k);
+  let from = null, to = null, k = 1, lit = -1, kind = null, clock = 0, bolt = 14, flash = 0, wetness = 0, want = null, gust = 0, blow = 0.35, strike = 0; const still = matchMedia('(prefers-reduced-motion: reduce)').matches, mix = (a, b) => a + (b - a) * k, ca = C(0), blend = (c, a, b) => c.copy(ca.set(a)).lerp(C(b), k);
   const glow = (v) => { for (const l of probe) l.intensity = v; };
   function apply() {
     const e = k * k * (3 - 2 * k); U.k.value = e; U.fog.value.lerpVectors(from.fogV, to.fogV, k); sun.intensity = mix(from.sun, to.sun); blend(sun.color, from.sunC, to.sunC); glow(mix(from.sky, to.sky));
@@ -104,8 +114,11 @@ const Weather = ({ renderer, scene, sun, probe, horizon, look, lite }) => {
     if (!to) return; clock += dt; if (k < 1) { k = Math.min(1, k + dt / 16); apply(); }
     wetness += Math.sign(to.wet - wetness) * Math.min(Math.abs(to.wet - wetness), dt * (to.wet ? 0.09 : 0.03)); const fall = to.wet ? Math.max(0, (k - 0.45) / 0.55) : from.wet ? Math.max(0, 1 - k * 2) : 0; api.fall = fall; // it rains only once the clouds are there; the ground dries slowly
     U.drift.value = still ? 0 : (from.sun > 1 || to.sun > 1 ? 0 : 1) * (clock * 0.0001 % 1); look.wet.now.value = off ? 0 : wetness; look.wet.fall.value = off ? 0 : fall; look.wet.t.value = clock; R.t.value = clock; R.much.value = fall; rain.visible = veil.visible = fall > 0.01 && !off && sheltered; if (inside) veil.visible = false; splash.visible = rain.visible;
-    gust = 0.5 + 0.5 * Math.sin(clock * 0.31) * Math.sin(clock * 0.73 + 1.3); R.wind.value.set(-0.7 - gust * 2.1, 0.4 + gust * 0.9); R.blown.value.addScaledVector(R.wind.value, dt); R.light.value.setScalar(0.62 + flash * 0.5);
-    if (fall > 0.9 && (bolt -= dt) < 0) { bolt = 16 + Math.random() * 26; flash = still ? 0 : 1; api.onThunder?.(0.6 + Math.random() * 1.8); } flash = Math.max(0, flash - dt * 2.6); U.flash.value = flash; glow(mix(from.sky, to.sky) * (1 + flash * 0.9));
+    gust = 0.5 + 0.5 * Math.sin(clock * 0.31) * Math.sin(clock * 0.73 + 1.3); blow += ((to.wet ? 0.95 + gust * 1.15 : (to.sun > 1 ? 0.3 : 0.65) * (0.6 + 0.8 * gust)) - blow) * Math.min(1, dt * 0.5); look.wind.value.z = blow; look.wind.value.w += dt * (still ? 0.25 : 0.7 + 0.35 * blow); R.wind.value.copy(look.wind.value).multiplyScalar(0.35 + 1.15 * blow); // one wind for rain, trees, grass and mist; it picks up before the rain comes
+    if (to.sun > 1 && k === 1 && !still) sun.intensity = to.sun * (1 - 0.42 * Math.max(0, Math.min(1, (Math.sin(clock * 0.083 + 3.3) + Math.sin(clock * 0.037 + 4) - 0.75) * 2))); /* now and then a cloud passes before the sun */
+    R.blown.value.addScaledVector(R.wind.value, dt); R.light.value.setScalar(0.62 + flash * 0.5);
+    if (fall > 0.9 && (bolt -= dt) < 0) { bolt = 11 + Math.random() * 20; const far = lightning(camera); strike = still ? 0 : 1; api.onThunder?.(far / 343); } // you hear it later, by its distance
+    strike = Math.max(0, strike - dt * 1.7); const beat = strike > 0.93 ? 1 : strike > 0.86 ? 0.25 : strike > 0.74 ? 0.95 : strike > 0.66 ? 0.4 : strike > 0.6 ? 0.7 : strike; flash = strike ? beat : 0; U.flash.value = flash; BOLT.amount.value = strike > 0.45 ? flash : 0; fork.visible = BOLT.amount.value > 0 && !off; if (strike > 0 || fork.lit) { fork.lit = strike > 0; glow(mix(from.sky, to.sky) * (1 + flash * 0.35)); sun.intensity = mix(from.sun, to.sun) + flash * 0.55; }
   };
   api.unseen = [dome, horizon, rain, veil, splash]; return api; // unseen = not in the water mirror: the sky there comes from the reflection map
 };

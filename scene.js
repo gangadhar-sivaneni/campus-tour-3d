@@ -1063,5 +1063,5 @@ async function buildScene(renderer, lite, step = async () => {}) { // step(what 
     for (const m of details) m.visible = C.copy(m.boundingSphere.center).distanceTo(camera.position) - m.boundingSphere.radius < (sky ? 230 : 110);
     sortTrees(camera, sky ? 0 : lite ? 32 : 48); main.update(camera, sky);
   }
-  return { scene, solids, heightAt, skin, indoors, open: (p) => built(p, 0) === null, parked, ribbon, centre, update, look, glassMat, weather, sun, stems, stemsAndLeaves: () => { const l = []; scene.traverse((o) => { if (o.isInstancedMesh && (o.material.alphaTest || o.material.map)) l.push(o); }); return l; }, sortAll: ([x, y, z]) => sortTrees({ position: { x, y, z: -z }, fov: 60, aspect: 1, getWorldDirection: (v) => v.set(0, 0, 1) }, 48, true) };
+  return { scene, solids, heightAt, skin, indoors, open: (p) => built(p, 0) === null, parked, ribbon, centre, update, look, glassMat, weather, sun, stems, crowns: [...plants.treeA, ...plants.treeB], stemsAndLeaves: () => { const l = []; scene.traverse((o) => { if (o.isInstancedMesh && (o.material.alphaTest || o.material.map)) l.push(o); }); return l; }, sortAll: ([x, y, z]) => sortTrees({ position: { x, y, z: -z }, fov: 60, aspect: 1, getWorldDirection: (v) => v.set(0, 0, 1) }, 48, true) };
 }
