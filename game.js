@@ -46,7 +46,7 @@ window.startGame = async (step) => { // step(what comes next): called by the loa
   function walk(dt) {
     let [x, y] = input(); const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || runOn, top = (run ? 6.6 : 3.1) * Math.min(1, Math.hypot(x, y)), a = me.yaw + Math.atan2(x, y), k = 1 - Math.exp(-dt * (me.vy ? 2 : 11));
     me.vx += (Math.sin(a) * top - me.vx) * k; me.vz += (Math.cos(a) * top - me.vz) * k; const v = Math.hypot(me.vx, me.vz), n = Math.ceil((v * dt) / 0.25);
-    if (top > 0.1) { me.h += turn(a - me.h) * (1 - Math.exp(-dt * 12)); if (me.a >= A.wave) setAct(0); }
+    if (top > 0.1) { me.h += turn(a - me.h) * (1 - Math.exp(-dt * 12)); if (me.a >= A.wave && me.a < A.dribble) setAct(0); }
     const x0 = me.x, z0 = me.z; for (let i = 0; i < n; i++) { [me.x, me.z] = Walk.pushOut(world, [me.x + (me.vx * dt) / n, me.z + (me.vz * dt) / n], me.f, 0.29); me.f = world.heightAt([me.x, me.z], me.f); }
     me.s = dt ? Math.min(v, Math.hypot(me.x - x0, me.z - z0) / dt) : 0; settle(dt);
   }
@@ -211,7 +211,7 @@ window.startGame = async (step) => { // step(what comes next): called by the loa
   let last = 0, first = true, slow = 0, stuck = 0;
   function tick(now) {
     const raw = Math.max(0, (now - last) / 1000 || 0), dt = Math.min(0.05, raw); last = now; clock += dt; me.at += dt;
-    if (playing) { if (me.v !== null) drive(dt); else if (!sports.lock()) walk(dt); else { me.s = 0; settle(dt); } if (me.a === A.throw && me.at > 0.7) setAct(0); if (me.a === A.kick && me.at > 0.5) setAct(0); if (me.a === A.wave && me.at > 3) setAct(0); report(dt); } else { settle(dt); me.h = 2.6 + Math.sin(clock * 0.5) * 0.25; }
+    if (playing) { if (me.v !== null) drive(dt); else if (!sports.lock()) walk(dt); else { me.s = sports.pace; settle(dt); } if (me.a === A.throw && me.at > 0.7) setAct(0); if (me.a === A.kick && me.at > 0.5) setAct(0); if ((me.a === A.wave || me.a === A.cheer || me.a === A.sad) && me.at > 3 && !sports.lock()) setAct(0); report(dt); } else { settle(dt); me.h = 2.6 + Math.sin(clock * 0.5) * 0.25; }
     smooth(dt); for (const o of others.values()) o.at += dt; placeCars(dt); sports.update(dt); prompt();
     if (playing) follow(dt); else { const a = 2.6, r = 3.2; camera.position.set(me.x + Math.sin(a) * r, me.y + 1.3, -(me.z + Math.cos(a) * r)); camera.lookAt(me.x, me.y + 0.86, -me.z); }
     for (const o of everyone()) if (o.v === null) o.ph += (Math.abs(o.s) * TAU * dt) / (1.05 + 0.24 * Math.abs(o.s));

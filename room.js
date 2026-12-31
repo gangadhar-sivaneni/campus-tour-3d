@@ -19,16 +19,18 @@ const Play = (() => {
   const CR = {
     at: (x, y) => [-141.3 + x * 0.9916 + y * 0.13, -89 - x * 0.13 + y * 0.9916], local: (e, n) => [(e + 141.3) * 0.9916 - (n + 89) * 0.13, (e + 141.3) * 0.13 + (n + 89) * 0.9916],
     north: 0.1304, rope: { cy: 8, rx: 40, ry: 37 }, field: [[14, 14], [-14, 12], [26, -2], [-26, -4], [15, 34], [-15, 35], [3, -22]], crease: -8, balls: 6,
+    lead: 1.3, // seconds of run-up between "bowl" and the ball leaving the hand
   };
   CR.edge = (x, y) => Math.hypot(x / CR.rope.rx, (y - CR.rope.cy) / CR.rope.ry); // 1 = on the rope
   // b = { line, len, v, spin }: where it pitches (metres off the middle stump, metres in front of the crease) and its pace
   CR.bounce = (b) => (9 - (CR.crease + b.len)) / b.v;
   CR.arrive = (b) => CR.bounce(b) + b.len / (b.v * 0.86);
   CR.ball = (b, t) => {
-    const t1 = CR.bounce(b), yb = CR.crease + b.len, z0 = 2.05, vz = (0.04 - z0 + (G / 2) * t1 * t1) / t1;
+    const t1 = CR.bounce(b), yb = CR.crease + b.len, z0 = 1.7, vz = (0.04 - z0 + (G / 2) * t1 * t1) / t1;
     if (t < t1) return [0.35 + ((b.line - 0.35) * t) / t1, 9 - b.v * t, z0 + vz * t - (G / 2) * t * t];
     const s = t - t1, up = Math.abs(vz - G * t1) * 0.58, z = 0.04 + up * s - (G / 2) * s * s; return [b.line + b.spin * s, yb - b.v * 0.86 * s, Math.max(0.04, z)];
   };
+  CR.bowled = (b) => { const p = CR.ball(b, CR.arrive(b) + 0.1); return Math.abs(p[0]) < 0.16 && p[2] < 0.76; }; // would it hit the stumps
   // The whole path of a hit ball, 30 points a second, until it stops or crosses the rope.
   CR.hit = (h) => {
     const dt = 1 / 30, pts = []; let [x, y, z] = [h.x, CR.crease, h.z], vx = Math.sin(h.a) * Math.cos(h.up) * h.v, vy = Math.cos(h.a) * Math.cos(h.up) * h.v, vz = Math.sin(h.up) * h.v, first = -1, rope = -1;
@@ -52,29 +54,29 @@ const Play = (() => {
   };
 
   class Cricket {
-    constructor(room) { this.room = room; this.q = []; this.score = {}; this.i = 0; this.ball = 0; this.phase = 'idle'; this.until = 0; this.best = null; }
-    get batter() { return this.q[this.i]; }
-    get bowler() { return this.q.length > 1 ? this.q[(this.i + 1) % this.q.length] : null; }
+    constructor(room) { this.room = room; this.q = []; this.score = {}; this.past = []; this.ball = 0; this.phase = 'idle'; this.until = 0; this.best = null; } // q: the first bats, the second bowls, the rest field; past: innings already over in this match
+    get batter() { return this.q[0]; }
+    get bowler() { return this.q[1] ?? null; }
     crew() { const n = Math.max(2, 7 - Math.max(0, this.q.length - 2)); return CR.field.slice(0, n); }
-    state() { return { t: 'cr', k: 'st', q: this.q, bat: this.batter, bowl: this.bowler, score: this.score, ball: this.ball, phase: this.phase, crew: this.crew().length, best: this.best }; }
+    state() { return { t: 'cr', k: 'st', q: this.q, bat: this.batter, bowl: this.bowler, score: this.score, past: this.past.slice(-5), ball: this.ball, phase: this.phase, crew: this.crew().length, best: this.best }; }
     tell(m) { this.room.all({ t: 'cr', ...m }); }
     share() { this.room.all(this.state()); }
     set(phase, wait) { this.phase = phase; this.until = this.room.now + wait; }
-    join(id) { if (this.q.includes(id) || this.q.length >= 11) return; this.q.push(id); this.score[id] = { r: 0, b: 0 }; if (this.phase === 'idle') { this.i = this.ball = 0; this.set('ready', 3500); } this.share(); }
+    join(id) { if (this.q.includes(id) || this.q.length >= 11) return; this.q.push(id); this.score[id] = { r: 0, b: 0 }; if (this.phase === 'idle') { this.ball = 0; this.past = []; this.set('ready', 3500); } this.share(); }
     leave(id) {
-      const k = this.q.indexOf(id); if (k < 0) return; const at = [this.batter, this.bowler].includes(id); this.q.splice(k, 1); delete this.score[id];
-      if (!this.q.length) { this.phase = 'idle'; this.i = this.ball = 0; } else { if (k < this.i) this.i--; else if (k === this.i) this.ball = 0; if (this.i >= this.q.length) this.i = 0; if (at && this.phase !== 'end') this.set('ready', 2500); } this.share();
+      const k = this.q.indexOf(id); if (k < 0) return; this.q.splice(k, 1); delete this.score[id];
+      if (!k) this.ball = 0; if (!this.q.length) this.phase = 'idle'; else if (!k || (k === 1 && this.phase !== 'rest')) this.set('ready', 3000); this.share();
     }
     msg(id, m) {
       if (m.k === 'bowl' && this.phase === 'bowl' && id === this.bowler) this.bowl({ line: num(m.line, -1.1, 1.1), len: num(m.len, 1.2, 10), v: num(m.v, 11, 23), spin: num(m.spin, -1.6, 1.6) });
       if (m.k === 'bat' && this.phase === 'air' && id === this.batter) this.bat(num(m.e, -1, 1), num(m.a, -7, 7), !!m.loft);
     }
-    bowl(b) { this.b = b; this.set('air', CR.arrive(b) * 1000 + 900); this.tell({ k: 'ball', b }); }
+    bowl(b) { this.b = b; this.e = null; this.set('air', (CR.lead + CR.arrive(b)) * 1000 + 450); this.tell({ k: 'ball', b }); }
     bat(e, a, loft) {
-      const h = CR.swing(this.b, e, a, loft, this.room.rnd()); if (!h) return this.missed(e);
-      this.path = CR.hit(h); this.res = CR.outcome(this.path, this.crew(), this.room.rnd()); this.t0 = this.room.now; this.set('hit', (this.res.i / 30) * 1000); this.tell({ k: 'hit', h, res: this.res });
+      if (this.e !== null) return; const h = CR.swing(this.b, e, a, loft, this.room.rnd()); if (!h) { this.e = e; return; } // swung and missed: the ball still has to get there
+      this.path = CR.hit(h); this.res = CR.outcome(this.path, this.crew(), this.room.rnd()); this.t0 = this.room.now + 100; this.set('hit', (this.res.i / 30) * 1000 + 100); /* the bat comes down in a tenth of a second */ this.tell({ k: 'hit', h, res: this.res });
     }
-    missed(e) { const p = CR.ball(this.b, CR.arrive(this.b) + 0.1), out = Math.abs(p[0]) < 0.16 && p[2] < 0.76; this.done({ runs: 0, out: out ? 'Bowled' : null, miss: true, e }); }
+    missed() { this.done({ runs: 0, out: CR.bowled(this.b) ? 'Bowled' : null, miss: true, e: this.e }); }
     done(res) {
       const s = this.score[this.batter], who = this.batter; if (!s) return this.set('ready', 1500);
       s.r += res.runs; s.b++; if (res.out) s.out = res.out; this.ball++; if (res.by) { const f = this.score[res.by]; if (f) f.c = (f.c || 0) + 1; }
@@ -88,13 +90,13 @@ const Play = (() => {
       if (this.phase === 'idle' || now < this.until) return;
       if (this.phase === 'ready') { this.set('bowl', this.bowler ? 14000 : 0); this.share(); }
       else if (this.phase === 'bowl') { const r = this.room.rnd; this.bowl({ line: (r() - 0.5) * 0.9, len: 2 + r() * 5.5, v: 13.5 + r() * 6, spin: r() < 0.35 ? (r() - 0.5) * 2 : 0 }); }
-      else if (this.phase === 'air') this.missed(1);
+      else if (this.phase === 'air') this.missed();
       else if (this.phase === 'hit') this.done(this.res);
       else if (this.phase === 'rest') {
-        const s = this.score[this.batter]; if (this.ball >= CR.balls || s?.out) { this.i++; this.ball = 0; }
-        if (this.i >= this.q.length) { this.i = this.q.length - 1; const top = [...this.q].sort((a, b) => this.score[b].r - this.score[a].r); this.set('end', 6000); this.tell({ k: 'end', win: top[0], tie: top[1] && this.score[top[1]].r === this.score[top[0]].r }); } else this.set('ready', this.ball ? 1200 : 3500);
-        this.share();
-      } else if (this.phase === 'end') { this.i = this.ball = 0; for (const id of this.q) this.score[id] = { r: 0, b: 0 }; this.q.push(this.q.shift()); this.set('ready', 3000); this.share(); }
+        const id = this.batter, s = this.score[id]; if (this.ball < CR.balls && !s.out) { this.set('ready', 1200); return this.share(); }
+        this.past.push({ id, n: this.room.name(id), r: s.r, out: s.out }); const top = [...this.past].sort((a, b) => b.r - a.r); // out, or six balls faced: your innings is over and you leave the game until you join again
+        this.tell({ k: 'over', who: id, r: s.r, out: s.out, win: this.q.length > 1 || !top[1] ? null : top[0].r === top[1].r ? 'tie' : top[0] }); this.leave(id);
+      }
     }
   }
 

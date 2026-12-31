@@ -6,6 +6,7 @@ const Grass = ({ campus, look, lite }) => {
     for (const a of CAMPUS.ground) { trace(a.poly, true); if (a.kind === 'lawn') { g.strokeStyle = '#000'; g.lineWidth = 2.4 * K; g.stroke(); } g.fillStyle = a.kind === 'lawn' ? '#f00' : /^(dry|field|earth)$/.test(a.kind) ? '#800000' : a.kind === 'soil' ? '#640000' : '#000'; g.fill(); }
     g.fillStyle = g.strokeStyle = '#000'; g.lineWidth = 0.9 * K; for (const a of CAMPUS.ground) { trace(a.poly, true); g.stroke(); } // nothing grows out of a kerb or an edging
     for (const p of CAMPUS.paths) { trace(p.pts); g.lineWidth = ((p.w || 1.4) + (p.verge || 0) + 0.7) * K; g.stroke(); } for (const q of CAMPUS.courts) { trace(q.poly, true); g.fill(); } g.lineWidth = 0.5 * K; for (const s of campus.solids) { trace(s, true); g.fill(); g.stroke(); } for (const w of CAMPUS.walls) { trace(w.pts); g.lineWidth = 1.2 * K; g.stroke(); }
+    { const { center: [x, y], halfWidth: w, halfLength: l, lane } = CAMPUS.track, a = X([x - w - lane, y + l + lane]), b = X([x + w + lane, y - l - lane]); g.fillRect(...a, b[0] - a[0], b[1] - a[1]); } // the football field is mown short
     g.beginPath(); g.arc(...X(CAMPUS.fountain.at), (CAMPUS.fountain.r + 1) * K, 0, 7); g.fill();
   }
   const px = g.getImageData(0, 0, c.width, c.height).data, grows = (x, z) => { const i = Math.floor((x - W) * K), j = Math.floor((N - z) * K); return i < 0 || j < 0 || i >= c.width || j >= c.height ? 0 : px[(j * c.width + i) * 4]; };
