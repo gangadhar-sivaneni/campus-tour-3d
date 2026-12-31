@@ -45,7 +45,13 @@ const Look = (renderer, lite) => {
   // Rain and water: how wet the ground is, how hard it rains, time; `roof` = height of the highest thing at every spot, so shelter stays dry; `mirror` = the campus upside down (water.js), its matrix, and whether it is in use. Set by weather.js and water.js.
   const wet = { now: { value: 0 }, fall: { value: 0 }, t: { value: 0 }, roof: { value: none(0, 0, 0, 255) }, area: { value: new THREE.Vector4(0, 0, 1e-6, 1e-6) }, mirror: { value: none(0, 0, 0, 0) }, matrix: { value: new THREE.Matrix4() }, seen: { value: 0 } };
   const wetUniforms = (s) => Object.assign(s.uniforms, { grime, wetAll: wet.now, wetFall: wet.fall, wetT: wet.t, wetRoof: wet.roof, wetArea: wet.area, wetMirror: wet.mirror, wetMatrix: wet.matrix, wetSeen: wet.seen });
-  const WATER = `varying vec3 vG; uniform sampler2D grime, wetRoof, wetMirror; uniform float wetAll, wetFall, wetT, wetSeen; uniform vec4 wetArea; uniform mat4 wetMatrix;
+  const WATER = `varying vec3 vG; uniform sampler2D grime, wetRoof, wetMirror; uniform float wetT;
+    #ifdef DRY
+      const float wetAll = 0.0, wetFall = 0.0, wetSeen = 0.0; // on dry days the rain is left out of the program altogether
+    #else
+      uniform float wetAll, wetFall, wetSeen;
+    #endif
+    uniform vec4 wetArea; uniform mat4 wetMatrix;
     float hash1(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
     vec2 rings(vec2 p, float t) { // drops falling on water: rings that spread and fade, three sizes of them
       vec2 n = vec2(0.0); for (int k = 0; k < 3; k++) { vec2 q = p * (2.3 + float(k) * 1.45) + float(k) * 7.31, c = floor(q); float h = hash1(c), a = t * (0.75 + 0.5 * h) + h * 9.0, age = fract(a), r2 = hash1(c + floor(a) * 1.7); vec2 d = fract(q) - 0.5 - 0.22 * (vec2(r2, fract(r2 * 17.3)) - 0.5); float r = length(d) + 1e-4, w = r - age * 0.38; n += d / r * sin(w * 62.0) * smoothstep(0.1, 0.0, abs(w)) * (1.0 - age) * (1.0 - age); } return n; }
@@ -197,6 +203,17 @@ const Look = (renderer, lite) => {
   const ground = (kind, mode = 'out') => made[kind + mode] ||= (() => { const [metres, draw] = GROUND[kind], pic = draw(), t = texture(pic, true), [slope, roughness] = FEEL[kind] || [0.24, 0.85], n = reliefOf(pic, slope); t.repeat.set(1 / metres, 1 / metres); const m = surface({ map: t, roughness }, { relief: n, grain: kind === 'asphalt' ? 0.2 : 0.35, foot: false, close: true, road: kind === 'asphalt' }); if (mode === 'free') return m; return clip(m, mode); })();
   const fringe = (kind) => made[kind + '~'] ||= clip(surface({ map: ground(kind).map, roughness: 0.92, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }, { grain: 0.35, foot: false, close: true }), 'edge'); // edge = also keeps clear of the kerb beside a road
 
+  // ---------- lighter shapes ---------- for things far away: points closer together than one dot on the screen become one
+  function coarse(g, cell) {
+    const P = g.attributes.position, N = g.attributes.normal, more = Object.keys(g.attributes).filter((k) => k !== 'position' && k !== 'normal'), ix = g.index?.array, n = ix ? ix.length : P.count, spots = new Map(), at = [], of = new Int32Array(P.count), ids = new Map(), pick = [], nor = [], id = new Int32Array(P.count);
+    for (let i = 0; i < P.count; i++) {
+      const p = [P.getX(i), P.getY(i), P.getZ(i)], m = [N.getX(i), N.getY(i), N.getZ(i)], k = p.map((v) => Math.round(v / cell)).join(); let c = spots.get(k); if (c === undefined) { spots.set(k, c = at.length); at.push([0, 0, 0, 0]); } p.forEach((v, j) => { at[c][j] += v; }); at[c][3]++; of[i] = c;
+      let q = c + '|' + m.map(Math.round); for (const k of more) { const t = g.attributes[k]; for (let j = 0; j < t.itemSize; j++) q += ',' + Math.round(t.getComponent(i, j) * (k === 'uv' ? 48 : 12)); } let v = ids.get(q); if (v === undefined) { ids.set(q, v = pick.length); pick.push(i); nor.push([0, 0, 0]); } id[i] = v; m.forEach((x, j) => { nor[v][j] += x; });
+    }
+    const idx = [], had = new Set(); for (let i = 0; i < n; i += 3) { const t = [i, i + 1, i + 2].map((j) => (ix ? ix[j] : j)), [a, b, c] = t.map((v) => of[v]); if (a === b || b === c || a === c) continue; const w = t.map((v) => id[v]), s = w.join(); if (!had.has(s)) { had.add(s); idx.push(...w); } }
+    const o = new THREE.BufferGeometry(), set = (k, a, size) => o.setAttribute(k, new THREE.Float32BufferAttribute(a, size)); set('position', pick.flatMap((i) => at[of[i]].slice(0, 3).map((v) => v / at[of[i]][3])), 3); set('normal', nor.flatMap((v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l); }), 3); for (const k of more) { const t = g.attributes[k]; set(k, pick.flatMap((i) => Array.from({ length: t.itemSize }, (_, j) => t.getComponent(i, j))), t.itemSize); } o.setIndex(idx); return o;
+  }
+
   // ---------- trees ----------
   // A crown is a cloud of leaf cards. Cards are shaded as if they were on a round crown, which is what makes them read as foliage.
   function cutout(size, draw, edge) { // keeps the leaf colour under transparent pixels, so edges do not turn black in the distance
@@ -316,24 +333,24 @@ const Look = (renderer, lite) => {
       const m = new Float32Array(n * 16), c = new Float32Array(n * 3);
       list.forEach(([e, q, s, tint, h = 0], i) => { M.compose(P.set(e, h, -q), Q.setFromAxisAngle(UP, rnd() * 6.283), S.set(s, s * (0.92 + rnd() * 0.22), s)).toArray(m, i * 16); const v = 0.86 + rnd() * 0.3, y = rnd() * 0.22; c.set(tint || [v * (0.95 + y), v, v * (0.92 - y)], i * 3); });
       const mesh = (g, mat, shadow) => { const x = new THREE.InstancedMesh(g, mat, n); x.instanceMatrix.setUsage(THREE.DynamicDrawUsage); x.instanceMatrix.array.set(m); x.frustumCulled = false; x.castShadow = shadow; x.receiveShadow = true; scene.add(x); return x; };
-      const mat = kind === 'palm' ? frond : kind === 'bloom' ? petal : leaf, a = mesh(near(), mat, true), b = mesh(far(), mat, false), w = stem && mesh(wood(stem, true), bark, true), v = stem && mesh(wood(stem, false), bark, true);
+      const mat = kind === 'palm' ? frond : kind === 'bloom' ? petal : leaf, a = mesh(near(), mat, true), b = mesh(far(), mat, false), trunk = stem && wood(stem, true), w = stem && mesh(trunk, bark, true), u = stem && mesh(coarse(trunk, 0.035), bark, true), v = stem && mesh(wood(stem, false), bark, true);
       for (const x of [a, b]) x.instanceColor = new THREE.InstancedBufferAttribute(c.slice(), 3).setUsage(THREE.DynamicDrawUsage);
-      sets.push({ list, m, c, a, b, w, v });
+      sets.push({ list, m, c, a, b, w, u, v });
     }
     const dir = new THREE.Vector3();
     return (camera, near, all = false) => { // sort every plant into near, far or out of view (all = also behind you, for the shadows)
       camera.getWorldDirection(dir); const { x, y, z } = camera.position, cos = Math.cos(Math.min(1.5, Math.atan(Math.tan((camera.fov * Math.PI) / 360) * Math.hypot(1, camera.aspect)) + 0.22));
       let seen = 0;
       for (const s of sets) {
-        let i0 = 0, i1 = 0, iw = 0, iv = 0; const swap = s.near ? (s.near * near) / 48 : near;
+        let i0 = 0, i1 = 0, iw = 0, iu = 0, iv = 0; const swap = s.near ? (s.near * near) / 48 : near;
         for (let i = 0; i < s.list.length; i++) {
           const dx = s.m[i * 16 + 12] - x, dy = 3 - y, dz = s.m[i * 16 + 14] - z, d = Math.hypot(dx, dy, dz);
           if (!all && d > 14 && (dx * dir.x + dy * dir.y + dz * dir.z) / d < cos) continue;
           const isNear = d < swap, t = isNear ? s.a : s.b, j = isNear ? i0++ : i1++, sub = s.m.subarray(i * 16, i * 16 + 16);
           t.instanceMatrix.array.set(sub, j * 16); t.instanceColor.array.set(s.c.subarray(i * 3, i * 3 + 3), j * 3); seen++;
-          if (s.w && d < near * 0.62) s.w.instanceMatrix.array.set(sub, iw++ * 16); else if (s.v && d < near * 5) s.v.instanceMatrix.array.set(sub, iv++ * 16);
+          if (s.w && d < near * 0.27) s.w.instanceMatrix.array.set(sub, iw++ * 16); else if (s.u && d < near * 0.62) s.u.instanceMatrix.array.set(sub, iu++ * 16); else if (s.v && d < near * 5) s.v.instanceMatrix.array.set(sub, iv++ * 16);
         }
-        for (const [t, k] of [[s.a, i0], [s.b, i1], [s.w, iw], [s.v, iv]]) if (t) { t.count = k; t.visible = k > 0; t.instanceMatrix.needsUpdate = true; if (t.instanceColor) t.instanceColor.needsUpdate = true; }
+        for (const [t, k] of [[s.a, i0], [s.b, i1], [s.w, iw], [s.u, iu], [s.v, iv]]) if (t) { t.count = k; t.visible = k > 0; t.instanceMatrix.needsUpdate = true; if (t.instanceColor) t.instanceColor.needsUpdate = true; }
       }
       return seen;
     };
@@ -346,5 +363,5 @@ const Look = (renderer, lite) => {
   }
 
   const leaves = () => new THREE.Mesh(crown(low, 26, 0.72), leaves.mat ||= foliage(leafMap));
-  return { leaves, rnd, canvas, texture, surface, indoor, adapt, ground, sunk, fringe, wet, wind, water, pbr, relief: reliefOf, cutout, foliage, forest, treeline, mix, clamp };
+  return { leaves, rnd, canvas, texture, surface, indoor, adapt, ground, sunk, fringe, wet, wind, water, pbr, coarse, relief: reliefOf, cutout, foliage, forest, treeline, mix, clamp };
 };

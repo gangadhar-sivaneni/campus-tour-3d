@@ -31,7 +31,7 @@ async function buildScene(renderer, lite, step = async () => {}) { // step(what 
     boxes[kind].push([new THREE.Matrix4().compose(P.set(e, y, -n), Q.setFromAxisAngle(UP, rot), S.set(l, h, d)), color]);
   }
   const glassMat = new THREE.MeshStandardMaterial({ roughness: 0.07, metalness: 0.55, envMapIntensity: 1.35 });
-  const details = [];
+  const details = [], lods = [];
   function flushBoxes() { // one mesh per 70 m square, so anything behind you costs nothing
     const geo = new THREE.BoxGeometry(1, 1, 1), c = new THREE.Color(), mats = { matt: matt({}), detail: look.pbr({ roughness: 0.55, envMapIntensity: 0.6 }), glass: glassMat, gloss: new THREE.MeshStandardMaterial({ roughness: 0.16, envMapIntensity: 0.26 }), satin: new THREE.MeshStandardMaterial({ roughness: 0.28, envMapIntensity: 0.42 }), glow: new THREE.MeshBasicMaterial() };
     for (const [kind, all] of Object.entries(boxes)) {
@@ -715,7 +715,7 @@ async function buildScene(renderer, lite, step = async () => {}) { // step(what 
     for (const p of [a, b]) { rod([p[0], 0, p[1]], [p[0], 5, p[1]], 0.07, '#7b5138'); solids.push([[-0.2, -0.2], [0.2, -0.2], [0.2, 0.2], [-0.2, 0.2]].map(([x, y]) => [p[0] + x, p[1] + y])); } for (const y of [4.4, 5]) rod([a[0], y, a[1]], [b[0], y, b[1]], 0.05, '#7b5138'); for (let k = 0; k < 9; k++) { const p = W.at((L * k) / 9, 0), q = W.at((L * (k + 1)) / 9, 0); rod([p[0], k % 2 ? 5 : 4.4, p[1]], [q[0], k % 2 ? 4.4 : 5, q[1]], 0.03, '#7b5138'); }
     leafPair(W, 0.1, L - 0.1, ornate, 2.3, 1.45);
   }
-  const sculpt = Sculptures(), stand = (mesh, e, y, n, turn, k = 1) => { mesh.position.set(e, y, -n); mesh.rotation.y = turn; mesh.scale.setScalar(k); scene.add(mesh); return mesh; };
+  const sculpt = Sculptures(), stand = (mesh, e, y, n, turn, k = 1) => { mesh.position.set(e, y, -n); mesh.rotation.y = turn; mesh.scale.setScalar(k); scene.add(mesh); if (mesh.geometry.attributes.position.count > 15000) { let last = mesh.geometry; const far = [0.022, 0.05, 0.1].map((cell) => { last = look.coarse(last, cell); const m = new THREE.Mesh(last, mesh.material); m.castShadow = m.receiveShadow = true; m.position.copy(mesh.position); m.rotation.copy(mesh.rotation); m.scale.copy(mesh.scale); m.visible = false; scene.add(m); return m; }); lods.push([mesh, ...far]); } return mesh; }; // finely carved things get lighter copies for 14, 32 and 65 metres
   { // fountain garden in front of the main block: brick edge, hedge, lawn, blue pool, Saraswati Devi statue, stone mushrooms, little arched bridges
     const [e, n] = CAMPUS.fountain.at, R = CAMPUS.fountain.r, mb = CAMPUS.buildings.find((b) => b.id === 'mlrit'), W = wallTools(mb.poly[0], mb.poly[1], area(mb.poly) > 0 ? 1 : -1), f = [Math.sin(W.face), -Math.cos(W.face)], sd = [-f[1], f[0]]; // f points away from the building
     const g = (a, b) => [e + sd[0] * a + f[0] * b, n + sd[1] * a + f[1] * b], ring = (r, y, m) => flat(Array.from({ length: 56 }, (_, i) => [e + Math.cos((i / 56) * 6.2832) * r, n + Math.sin((i / 56) * 6.2832) * r]), y, m), rect = (x0, x1, z0, z1) => [g(x0, z0), g(x1, z0), g(x1, z1), g(x0, z1)];
@@ -1067,10 +1067,22 @@ async function buildScene(renderer, lite, step = async () => {}) { // step(what 
       if (list.length) { const m = new THREE.Mesh(THREE.mergeGeometries(list), matt({ vertexColors: true, side })); m.castShadow = m.receiveShadow = true; scene.add(m); }
     }
   }
+  { // still things of one material become one mesh, cut into 130 m squares where there is a lot of it: fewer orders to the graphics card, and what lies behind you costs nothing
+    const kinds = new Map(), special = new Set(lods.flat()), v = new THREE.Vector3(), nm = new THREE.Matrix3();
+    for (const m of scene.children) if (m.isMesh && !m.isInstancedMesh && !m.children.length && m.visible && m.material.userData?.surface && !m.material.transparent && !special.has(m)) { const k = [m.material.uuid, m.castShadow, m.receiveShadow, m.renderOrder, Object.keys(m.geometry.attributes).sort()].join(); (kinds.get(k) || kinds.set(k, []).get(k)).push(m); }
+    for (const list of kinds.values()) {
+      const count = (g) => (g.index || g.attributes.position).count, big = list.reduce((s, m) => s + count(m.geometry), 0) > 6000; if (list.length < 2 && !big) continue; const cells = new Map(), names = Object.keys(list[0].geometry.attributes);
+      for (const m of list) { m.updateMatrix(); nm.getNormalMatrix(m.matrix); const g = m.geometry, n = count(g), at = (i) => (g.index ? g.index.getX(i) : i), P = g.attributes.position; for (let i = 0; i < n; i += 3) {
+        const q = [at(i), at(i + 1), at(i + 2)], w = q.map((j) => v.fromBufferAttribute(P, j).applyMatrix4(m.matrix).toArray()), key = big ? Math.floor((w[0][0] + w[1][0] + w[2][0]) / 390) + ',' + Math.floor((w[0][2] + w[1][2] + w[2][2]) / 390) : ''; let c = cells.get(key); if (!c) cells.set(key, c = Object.fromEntries(names.map((k) => [k, []])));
+        q.forEach((j, t) => { for (const k of names) { if (k === 'position') c[k].push(...w[t]); else if (k === 'normal') { v.fromBufferAttribute(g.attributes[k], j).applyMatrix3(nm).normalize(); c[k].push(v.x, v.y, v.z); } else for (let s = 0; s < g.attributes[k].itemSize; s++) c[k].push(g.attributes[k].getComponent(j, s)); } }); } scene.remove(m); }
+      for (const c of cells.values()) { const g = new THREE.BufferGeometry(); for (const k of names) g.setAttribute(k, new THREE.Float32BufferAttribute(c[k], list[0].geometry.attributes[k].itemSize)); const m = new THREE.Mesh(g, list[0].material); m.castShadow = list[0].castShadow; m.receiveShadow = list[0].receiveShadow; m.renderOrder = list[0].renderOrder; scene.add(m); }
+    }
+  }
   scene.traverse((o) => { if (o.material?.isMeshStandardMaterial && o.material !== glassMat) o.material.envMap = scene.environment; }); // three.js ignores envMapIntensity unless the material holds the map itself; glass is shared with the rooms, which set their own
   const C = new THREE.Vector3();
   function update(camera, sky) { // choose what is worth drawing from here
     horizon.visible = !sky;
+    for (const l of lods) { const d = camera.position.distanceTo(l[0].position), k = d < 14 ? 0 : d < 32 ? 1 : d < 65 ? 2 : 3; l.forEach((m, i) => { m.visible = i === k; }); }
     for (const m of details) m.visible = C.copy(m.boundingSphere.center).distanceTo(camera.position) - m.boundingSphere.radius < (sky ? 230 : 110);
     sortTrees(camera, sky ? 0 : lite ? 32 : 48); main.update(camera, sky);
   }

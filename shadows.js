@@ -1,9 +1,19 @@
 // Sun shadows for the game, in three maps read together: `far` = the whole campus, drawn once; `near` = sharp shadows of leaves, railings and kerbs round you, redrawn when you have walked on;
 // `moving` = players, vehicles and balls, redrawn every frame. three.js would treat them as three suns, so its light loop is replaced by one sun that is hidden by any of them.
 {
-  const c = THREE.ShaderChunk.lights_fragment_begin, i = c.indexOf('#if ( NUM_DIR_LIGHTS'), j = c.indexOf('#if ( NUM_RECT_AREA_LIGHTS'), pick = (k) => `getShadow(directionalShadowMap[${k}], directionalLightShadows[${k}].shadowMapSize, 1.0, directionalLightShadows[${k}].shadowBias, directionalLightShadows[${k}].shadowRadius, vDirectionalShadowCoord[${k}])`, close = (k) => `sunSpot(directionalShadowMap[${k}], directionalLightShadows[${k}].shadowRadius / directionalLightShadows[${k}].shadowMapSize, vDirectionalShadowCoord[${k}].xyz + vec3(0.0, 0.0, directionalLightShadows[${k}].shadowBias))`; // close = fewer samples: these maps are sharp enough
+  // Where a point lies in the three maps is worked out for each dot on the screen. three.js works it out for every corner and hands twelve numbers across each triangle, which costs small graphics cards twice as much time.
+  const VARY = 'varying vec4 vDirectionalShadowCoord[ NUM_DIR_LIGHT_SHADOWS ];', K = THREE.ShaderChunk; K.shadowmap_pars_vertex = K.shadowmap_pars_vertex.replace(VARY, ''); K.shadowmap_vertex = K.shadowmap_vertex.replace('vDirectionalShadowCoord[ i ] = directionalShadowMatrix[ i ] * shadowWorldPosition;', ''); K.shadowmap_pars_fragment = K.shadowmap_pars_fragment.replace(VARY, 'uniform mat4 directionalShadowMatrix[ NUM_DIR_LIGHT_SHADOWS ]; vec4 vDirectionalShadowCoord[ NUM_DIR_LIGHT_SHADOWS ];');
+  const HERE = `vec3 at = cameraPosition - vViewPosition * mat3(viewMatrix);
+      #ifdef FLAT_SHADED
+        vec3 out1 = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))) * mat3(viewMatrix);
+      #else
+        vec3 out1 = normalize(vNormal) * mat3(viewMatrix);
+      #endif
+`, spot = (i) => `(directionalShadowMatrix[${i}] * vec4(at + out1 * directionalLightShadows[${i}].shadowNormalBias, 1.0))`;
+  const c = THREE.ShaderChunk.lights_fragment_begin, i = c.indexOf('#if ( NUM_DIR_LIGHTS'), j = c.indexOf('#if ( NUM_RECT_AREA_LIGHTS'), pick = (k) => `getShadow(directionalShadowMap[${k}], directionalLightShadows[${k}].shadowMapSize, 1.0, directionalLightShadows[${k}].shadowBias, directionalLightShadows[${k}].shadowRadius, ${spot(k)})`, close = (k) => `sunSpot(directionalShadowMap[${k}], directionalLightShadows[${k}].shadowRadius / directionalLightShadows[${k}].shadowMapSize, ${spot(k)}.xyz + vec3(0.0, 0.0, directionalLightShadows[${k}].shadowBias))`; // close = fewer samples: these maps are sharp enough
   THREE.ShaderChunk.shadowmap_pars_fragment += `
 #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 1 && defined( SHADOWMAP_TYPE_PCF )
+  float leafSpot(sampler2DShadow m, vec2 r, vec3 c) { if (any(greaterThan(abs(c - 0.5), vec3(0.5)))) return 1.0; float phi = interleavedGradientNoise(gl_FragCoord.xy) * PI2; return 0.5 * (texture(m, vec3(c.xy + vogelDiskSample(0, 2, phi) * r, c.z)) + texture(m, vec3(c.xy + vogelDiskSample(1, 2, phi) * r, c.z))); } // two looks are enough among moving leaves
   float sunSpot(sampler2DShadow m, vec2 r, vec3 c) { float phi = interleavedGradientNoise(gl_FragCoord.xy) * PI2; return (texture(m, vec3(c.xy + vogelDiskSample(0, 3, phi) * r, c.z)) + texture(m, vec3(c.xy + vogelDiskSample(1, 3, phi) * r, c.z)) + texture(m, vec3(c.xy + vogelDiskSample(2, 3, phi) * r, c.z))) / 3.0; }
 #endif
 `;
@@ -16,21 +26,24 @@
       #else
         #define FACES dot(geometryNormal, directLight.direction) > 0.0
       #endif
-      if (directLight.visible && receiveShadow && (FACES)) { float lit;
+      if (directLight.visible && receiveShadow && (FACES)) { float lit; ${HERE}
         #if defined( LEAF ) // layer upon layer of leaves: the big map is enough
-          lit = leafLit = ${pick(0)};
+          lit = leafLit = ${close(0).replace('sunSpot', 'leafSpot')};
         #elif NUM_DIR_LIGHT_SHADOWS > 2
-          vec2 e = abs(vDirectionalShadowCoord[2].xy - 0.5); float edge = smoothstep(0.43, 0.5, max(e.x, e.y));
-          lit = edge <= 0.0 ? ${close(2)} : edge >= 1.0 ? ${pick(0)} : mix(${close(2)}, ${pick(0)}, edge);
+          vec3 near = ${spot(2)}.xyz + vec3(0.0, 0.0, directionalLightShadows[2].shadowBias); vec2 e = abs(near.xy - 0.5); float edge = smoothstep(0.43, 0.5, max(e.x, e.y));
+          lit = 1.0; if (edge < 1.0) lit = sunSpot(directionalShadowMap[2], directionalLightShadows[2].shadowRadius / directionalLightShadows[2].shadowMapSize, near); if (edge > 0.0) lit = mix(lit, ${pick(0)}, edge);
         #else
           lit = ${pick(0)};
         #endif
         #ifndef LEAF
-          vec2 m = abs(vDirectionalShadowCoord[1].xy - 0.5); if (lit > 0.0 && max(m.x, m.y) < 0.5) lit *= ${close(1)};
+          if (lit > 0.0) { vec3 walk = ${spot(1)}.xyz + vec3(0.0, 0.0, directionalLightShadows[1].shadowBias); vec2 m = abs(walk.xy - 0.5); if (max(m.x, m.y) < 0.5) lit *= sunSpot(directionalShadowMap[1], directionalLightShadows[1].shadowRadius / directionalLightShadows[1].shadowMapSize, walk); }
         #endif
         directLight.color *= lit; }
       RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); }
     #else
+      #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+      { ${HERE} for (int i = 0; i < NUM_DIR_LIGHT_SHADOWS; i++) vDirectionalShadowCoord[i] = directionalShadowMatrix[i] * vec4(at + out1 * directionalLightShadows[i].shadowNormalBias, 1.0); }
+      #endif
     ` + c.slice(i, j) + '\n#endif\n' + c.slice(j);
 }
 const Shadows = ({ renderer, campus, movers, lite }) => {

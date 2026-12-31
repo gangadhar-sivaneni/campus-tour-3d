@@ -1,13 +1,14 @@
 // The game: your student, the camera, vehicles, other players and the connection. The sports themselves are in sports.js, their rules in room.js.
 window.startGame = async (step) => { // step(what comes next): called by the loading screen in index.html
   const $ = (id) => document.getElementById(id), view = $('view'), { RIDES, SAY } = Play, { inside, dist, closestOnSegment } = Route;
-  await step('Waking up the graphics'); let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: view, antialias: matchMedia('(pointer: coarse)').matches || innerWidth < 760, powerPreference: 'high-performance' }); } catch { $('fail').style.display = 'grid'; return; } // no 3D on this device
-  const touch = matchMedia('(pointer: coarse)').matches, lite = touch || innerWidth < 760; let ratio = Math.min(devicePixelRatio, lite ? 1.5 : 1.75); renderer.setPixelRatio(ratio);
+  await step('Waking up the graphics'); let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: view, antialias: matchMedia('(pointer: coarse)').matches || screen.width < 760, powerPreference: 'high-performance' }); } catch { $('fail').style.display = 'grid'; return; } // no 3D on this device
+  const touch = matchMedia('(pointer: coarse)').matches, lite = touch || screen.width < 760, /* a phone, not a narrow window on a computer */ ratio = Math.min(devicePixelRatio, lite ? 1.5 : 1.75); renderer.setPixelRatio(ratio);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1;
   view.addEventListener('webglcontextlost', () => setTimeout(() => location.reload(), 800)); // the device dropped its graphics: start afresh instead of staying black
   await step('Unpacking the materials'); const built = await buildScene(renderer, lite, step); await step('Getting the students ready', 0.85); const campus = Walk.arena({ ...built, bounds: CAMPUS.bounds }, built.parked.map((p) => p.solid)), rooms = {}, scene = campus.scene, people = People(64, campus.look.pbr), A = people.A, camera = new THREE.PerspectiveCamera(64, 1, 0.12, 2600);
   for (const p of campus.parked) p.set.a.castShadow = false; // vehicles can move, and the sun's shadows are drawn only once
   const casters = () => [...people.group.children.filter((m) => m.castShadow || m.caster), ...[...cars.values()].map((c) => c.body), ...sports.casters], grass = Grass({ campus, look: campus.look, lite }), mirror = Mirror({ renderer, scene, look: campus.look, lite, skip: () => [...campus.weather.unseen, grass.mesh], keep: () => [...people.group.children, ...sports.casters, ...campus.parked.flatMap((p) => [p.set.a, p.set.b])] }), air = Air({ renderer, campus, lite }), shadows = Shadows({ renderer, campus, movers: casters, lite }); for (const m of people.group.children) m.caster = m.castShadow;
+  const once = (s) => s.traverse((o) => { for (const m of [o.material].flat()) if (m?.transparent) m.forceSinglePass = true; }); once(scene); // three.js would draw glass and paint marks twice, and prepare their materials afresh every time
   scene.add(people.group); if (touch) document.body.classList.add('touch');
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), turn = (a) => Math.atan2(Math.sin(a), Math.cos(a)), TAU = Math.PI * 2, store = { get: () => { try { return JSON.parse(localStorage.getItem('campus-player')) || {}; } catch { return {}; } }, set: (v) => { try { localStorage.setItem('campus-player', JSON.stringify(v)); } catch { /* private window */ } } };
 
@@ -99,7 +100,7 @@ window.startGame = async (step) => { // step(what comes next): called by the loa
 
   // ---------- rooms you can enter ----------
   function setWorld(w) {
-    if (w === me.w) return; const from = me.w; me.w = w; if (w) { if (!from) me.out = { x: me.x, z: me.z, f: me.f, h: me.h }; world = rooms[w] ||= Walk.arena(buildRoom(w, campus.look, scene.environment)); [me.x, me.z] = world.start; me.h = me.yaw = world.heading; me.f = 0; } else { world = campus; const o = me.out; if (o) { me.x = o.x; me.z = o.z; me.f = o.f; me.h = me.yaw = o.h + Math.PI; } }
+    if (w === me.w) return; const from = me.w; me.w = w; if (w) { if (!from) me.out = { x: me.x, z: me.z, f: me.f, h: me.h }; if (!rooms[w]) { rooms[w] = Walk.arena(buildRoom(w, campus.look, scene.environment)); once(rooms[w].scene); } world = rooms[w]; [me.x, me.z] = world.start; me.h = me.yaw = world.heading; me.f = 0; } else { world = campus; const o = me.out; if (o) { me.x = o.x; me.z = o.z; me.f = o.f; me.h = me.yaw = o.h + Math.PI; } }
     me.vx = me.vz = me.vy = 0; me.y = floorAt(me.x, me.z, me.f)[1]; world.scene.add(people.group); seen.set(1e9, 0, 0);
   }
   const enter = (w) => { net.send({ t: 'w', w }); setWorld(w); };
@@ -149,7 +150,7 @@ window.startGame = async (step) => { // step(what comes next): called by the loa
   function receive(m) {
     if (m.t === 's') { const t = performance.now(); for (const [id, x, y, z, h, a, s] of m.p) { const o = others.get(id); if (!o) continue; o.buf.push({ t, x, y, z, h, a, s }); if (o.buf.length > 5) o.buf.shift(); } if (m.b) sports.ball(m.b, t); }
     else if (m.t === 'sky') { campus.weather.set(m.k); note({ sun: 'The sun is coming out.', cloud: 'Clouds are moving in.', rain: 'Rain is on its way.' }[m.k]); }
-    else if (m.t === 'hi') { campus.weather.set(m.sky, true); setTimeout(campus.weather.preload, 9000); me.id = m.id; me.v = null; others.clear(); for (const v of [...cars.keys()]) setCar(v, null); m.ps.forEach(addPlayer); m.cars.forEach(([v, p, h, r]) => setCar(v, p, h, r)); m.games.forEach((g) => sports.msg(g)); if (me.w) net.send({ t: 'w', w: me.w }); roster(); }
+    else if (m.t === 'hi') { campus.weather.set(m.sky, true); setTimeout(campus.weather.preload, 9000); if (!swap.begun) { swap.begun = true; setTimeout(prepareDry, 2500); } me.id = m.id; me.v = null; others.clear(); for (const v of [...cars.keys()]) setCar(v, null); m.ps.forEach(addPlayer); m.cars.forEach(([v, p, h, r]) => setCar(v, p, h, r)); m.games.forEach((g) => sports.msg(g)); if (me.w) net.send({ t: 'w', w: me.w }); roster(); }
     else if (m.t === 'in') { addPlayer(m.p); roster(); note(`${m.p[1]} joined`); } else if (m.t === 'out') { const o = others.get(m.id); if (o) { others.delete(m.id); tagOf(o)?.remove(); roster(); } }
     else if (m.t === 'w') { const o = others.get(m.id); if (o) { o.w = m.w; o.buf.length = 0; o.y = -50; } } else if (m.t === 'v') setCar(m.v, m.p, m.h, m.r);
     else if (m.t === 'say') hear(m.id, m.x); else if (m.t === 'horn') { const o = who(m.id); if (o) sound.horn(Math.hypot(o.x - me.x, o.z - me.z)); } else if (m.t === 'note') note(m.x); else sports.msg(m);
@@ -208,7 +209,25 @@ window.startGame = async (step) => { // step(what comes next): called by the loa
   function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.fov = innerWidth < innerHeight ? 66 : 54; // close to what a person sees: a wider lens would make the college look small and far away
     if (playing) camera.clearViewOffset(); else if (innerWidth > 760) camera.setViewOffset(innerWidth, innerHeight, -210, 0, innerWidth, innerHeight); else camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.28, innerWidth, innerHeight); camera.updateProjectionMatrix(); }
   addEventListener('resize', resize); resize();
-  let last = 0, first = true, slow = 0, stuck = 0;
+  let last = 0, first = true, stuck = 0;
+  // On dry days the ground and walls use a shorter program without the rain in it. It is prepared in the background once you are playing, then swapped in a few materials at a time, and swapped out again before the first drop.
+  const swap = { list: [...new Set(built.scene.children.flatMap((o) => { const l = []; o.traverse((q) => { if (q.material?.userData?.surface) l.push(q.material); }); return l; }))], ready: false, dry: false, at: 0 };
+  async function prepareDry() {
+    const s = new THREE.Scene(), had = new Set(), dry = new Map(); built.scene.traverse((o) => { const m = o.material; if (!o.isMesh || !m?.userData?.surface) return; const k = [m.uuid, o.isInstancedMesh, !!o.instanceColor, o.receiveShadow].join(); if (had.has(k)) return; had.add(k);
+      if (!dry.has(m)) { const d = m.clone(); d.defines = { ...m.defines, DRY: '' }; d.onBeforeCompile = m.onBeforeCompile; d.customProgramCacheKey = m.customProgramCacheKey; d.forceSinglePass = m.forceSinglePass; dry.set(m, d); } const q = o.isInstancedMesh ? new THREE.InstancedMesh(o.geometry, dry.get(m), 1) : new THREE.Mesh(o.geometry, dry.get(m)); if (o.instanceColor) q.setColorAt(0, new THREE.Color()); q.receiveShadow = o.receiveShadow; s.add(q); });
+    renderer.setRenderTarget(air.whole || null); const done = renderer.compileAsync(s, camera, built.scene); renderer.setRenderTarget(null); await done; swap.ready = true;
+  }
+  function swapDry() { const dry = campus.weather.wet <= 0 && !campus.weather.fall; if (!swap.ready || (swap.at === 0 && dry === swap.dry)) return; if (swap.at === 0) swap.dry = dry; for (let i = 0; i < (swap.dry ? 4 : 30) && swap.at < swap.list.length; i++) { const m = swap.list[swap.at++]; m.defines = { ...m.defines }; if (swap.dry) m.defines.DRY = ''; else delete m.defines.DRY; m.needsUpdate = true; } if (swap.at >= swap.list.length) swap.at = 0; }
+  // Graphics: "best" always draws every dot; "smooth" keeps the game quick on slow devices: the campus is drawn a little smaller and enlarged again (air.js), and at full size again as soon as there is time for it. If drawing smaller does not help, the fault lies elsewhere and the size goes back up.
+  const LEAST = Math.min(1, (lite ? 1 : 0.76) / ratio), pace = { size: 1, n: 0, ms: 0, was: 0, good: 0, wait: 3, floor: LEAST, best: saved.best ?? !lite }, setSize = (v) => { pace.size = v; if (lite) renderer.setPixelRatio(ratio * v); else air.scale = v; };
+  function keepPace(raw) {
+    if (raw > 0.15 || !raw || document.hidden) return; pace.n++; pace.ms += raw * 1000; if (pace.n < 40) return; const ms = pace.ms / pace.n; pace.n = pace.ms = 0;
+    if (pace.best) { if (ms > 45 && ++pace.good > 6 && !pace.told) { pace.told = true; note('The game runs slowly on this device. For smoother play, tap the player count at the top left and choose smooth graphics.', 9000); } return; }
+    if (pace.was) { const helped = ms < pace.was * 0.96; pace.was = 0; if (!helped) { pace.floor = pace.before; return setSize(pace.before); } } // smaller did not help
+    if (ms > 24 && pace.size > pace.floor + 0.01) { if (pace.tried) { pace.wait = Math.min(40, pace.wait * 2); pace.tried = false; } else pace.was = ms; pace.good = 0; pace.before = pace.size; return setSize(Math.max(pace.floor, pace.size - 0.1)); }
+    pace.tried = false; if (ms < 17.6 && pace.size < 1 && ++pace.good >= pace.wait) { pace.good = 0; pace.tried = true; setSize(Math.min(1, pace.size + 0.1)); }
+  }
+  const qualityText = () => { $('quality').textContent = pace.best ? 'Graphics: best' : 'Graphics: smooth'; }; $('quality').onclick = () => { Object.assign(pace, { best: !pace.best, n: 0, ms: 0, was: 0, good: 0, wait: 3, floor: LEAST, tried: false }); setSize(1); air.calm = false; stuck = 0; store.set({ ...store.get(), best: pace.best }); qualityText(); note(pace.best ? 'Best graphics: always the full picture.' : 'Smooth graphics: less detail when this device cannot keep up.'); }; qualityText();
   function tick(now) {
     const raw = Math.max(0, (now - last) / 1000 || 0), dt = Math.min(0.05, raw); last = now; clock += dt; me.at += dt;
     if (playing) { if (me.v !== null) drive(dt); else if (!sports.lock()) walk(dt); else { me.s = sports.pace; settle(dt); } if (me.a === A.throw && me.at > 0.7) setAct(0); if (me.a === A.kick && me.at > 0.5) setAct(0); if ((me.a === A.wave || me.a === A.cheer || me.a === A.sad) && me.at > 3 && !sports.lock()) setAct(0); report(dt); } else { settle(dt); me.h = 2.6 + Math.sin(clock * 0.5) * 0.25; }
@@ -219,7 +238,7 @@ window.startGame = async (step) => { // step(what comes next): called by the loa
     { const c = camera.position, inn = !me.w && campus.indoors([c.x, -c.z], me.f); campus.weather.tick(dt, camera, { inside: inn, off: !!me.w }); sound.rain((campus.weather.fall || 0) * (me.w ? 0.3 : inn ? 0.5 : 1)); }
     sound.engine(me.sp, me.v !== null ? kindOf(me.v) : null);
     if (world === campus && !first) { camera.getWorldDirection(dir); if (seen.distanceToSquared(camera.position) > 2.5 || seenD.distanceToSquared(dir) > 0.006) { seen.copy(camera.position); seenD.copy(dir); campus.update(camera, false); } }
-    if (raw > 0.027 && raw < 0.15) slow++; else slow = Math.max(0, slow - 2); if (slow > 40 && ratio > (lite ? 1 : 0.8)) { slow = 0; ratio = Math.max(lite ? 1 : 0.8, ratio * 0.87); renderer.setPixelRatio(ratio); } if (raw > 0.045 && raw < 0.15) stuck++; else stuck = Math.max(0, stuck - 2); if (stuck > 200) air.calm = true; /* really struggling: do without the sun rays */
+    if (playing) { keepPace(raw); swapDry(); } if (raw > 0.045 && raw < 0.15) stuck++; else stuck = Math.max(0, stuck - 2); if (stuck > 200 && !pace.best) air.calm = true; /* really struggling: do without the sun rays */
     if (world === campus) { if (!first) shadows.before(me.x, me.y, me.z, me.v !== null ? me.sp : 0); grass.update(playing ? camera.position.x + (me.x - camera.position.x) * 1.6 : me.x, playing ? -camera.position.z + (me.z + camera.position.z) * 1.6 : me.z); air.blow(dt, camera, (x, z) => floorAt(x, z, 0)[1]); }
     if (world === campus && !first) { // the mirror: the nearest pond, or the wet ground while it rains
       camera.getWorldDirection(dir); const w = campus.weather.wet, c = camera.position, [far, pond] = ponds.map((p) => [Math.hypot(p[0] - c.x, p[1] + c.z), p]).sort((a, b) => a[0] - b[0])[0], near = Math.min(1, (24 - far) / 5), ahead = far < 5 || (pond[0] - c.x) * dir.x - (pond[1] + c.z) * dir.z > far * 0.45;
@@ -232,5 +251,5 @@ window.startGame = async (step) => { // step(what comes next): called by the loa
   await step('Mixing the materials', 0.88); settle(0.05); people.draw([me], 0); await Promise.race([renderer.compileAsync(scene, camera), new Promise((ok) => setTimeout(ok, 15000))]);
   { const pics = new Set(); scene.traverse((o) => { for (const m of [o.material].flat()) if (m) for (const k of ['map', 'normalMap', 'alphaMap', 'emissiveMap']) if (m[k]?.image) pics.add(m[k]); }); let n = 0, t = performance.now(); for (const p of pics) { renderer.initTexture(p); n++; if (performance.now() - t > 40) { await step('Hanging up the pictures', 0.9 + (0.06 * n) / pics.size); t = performance.now(); } } }
   await step('Almost there: turning on the light', 0.98); tick(performance.now()); await step('Almost there: turning on the light', 0.99); tick(performance.now()); renderer.setAnimationLoop(tick);
-  window.campusGame = { me, others, cars, campus, sports, tick, net, renderer, camera, goTo, enter, keys, input, use, act, jump, begin, find, people, get offer() { return offer; } };
+  window.campusGame = { me, others, cars, campus, sports, tick, net, renderer, camera, goTo, enter, keys, input, use, act, jump, begin, find, people, air, pace, setSize, swap, get offer() { return offer; } };
 };
